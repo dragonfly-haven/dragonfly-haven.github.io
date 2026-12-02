@@ -97,21 +97,24 @@ async function listMotifs(url, first = 0) {
       text: null,
       sketch: null,
     }));
-  let chain = Promise.resolve();
-  const fetched = Promise.all(list.map((_, k) => {
-    const m = list[(((first + k) % list.length) + list.length) % list.length];
-    chain = chain
-      .then(() => fetch(m.file))
-      .then((response) => {
-        if (!response.ok) throw new Error(`${response.status} for ${m.file}`);
-        return response.text();
-      })
-      .then((text) => (m.text = text), (error) => {
-        console.warn('Evolution sketches: could not load a drawing.', error);
-        m.text = BLANK;
-      });
-    return chain;
-  }));
+  const ordered = list.map((_, k) => list[(((first + k) % list.length) + list.length) % list.length]);
+  const loadOne = (m) => fetch(m.file)
+    .then((response) => {
+      if (!response.ok) throw new Error(`${response.status} for ${m.file}`);
+      return response.text();
+    })
+    .then((text) => (m.text = text), (error) => {
+      console.warn('Evolution sketches: could not load a drawing.', error);
+      m.text = BLANK;
+    });
+  // Fetch the opening drawing first alone so it starts soonest, then pull the rest 3 at a time.
+  const fetched = (ordered.length ? loadOne(ordered[0]) : Promise.resolve()).then(() => {
+    let cursor = 1;
+    const lane = async () => {
+      while (cursor < ordered.length) await loadOne(ordered[cursor++]);
+    };
+    return Promise.all([lane(), lane(), lane()]);
+  });
   return { list, fetched };
 }
 
@@ -127,18 +130,33 @@ export function mountEvolution(el, options = {}) {
   let frame = null; // sizes for the current canvas
   let queue = [], samples = new Map();
   let N = 0, most = 0, dust = 0, cur = null, seeds = null, moves = [], job = null, ready = null, sampler = null;
-  let target = o.start, last = o.start, phase = 'wait', t = 0, clock = 0, paused = false;
+  let target = o.start, last = o.start, phase = 'wait', t = 0, clock = 0, paused = false, syncMode = false;
 
   const ending = o.still == null && !o.loop; // whether the last drawing grows and holds
   // How much everything is enlarged about the centre, easing between two sizes.
   let zoom = { from: 1, to: 1, at: 0, for: 1 };
   let ended = false, frozen = false; // the last drawing has settled; and nothing has moved since
   const bleed = ending ? Math.max(0, (o.zoom - 1) / 2 + 0.02) : 0; // room around the stage for the last drawing to grow into
+  const hadAriaHidden = el.getAttribute('aria-hidden');
 
   // With the GPU, its context and shaders are set up over the first frames
   // (see setup), so mounting costs the page almost nothing.
   let gpu = null, gpuAge = 0, wantGpu = !flat && o.gpu !== false;
-  let surface = mountCanvas(el, build, wantGpu ? { context: 'webgl2', attributes: { antialias: false, premultipliedAlpha: true, failIfMajorPerformanceCaveat: true }, defer: true, bleed } : { bleed });
+  let surface = mountCanvas(el, build, wantGpu ? { context: 'webgl2', attributes: { antialias: false, premultipliedAlpha: true, depth: false, stencil: false, failIfMajorPerformanceCaveat: true }, defer: true, bleed } : { bleed });
+  const onLost = (e) => {
+    e.preventDefault();
+    gpu = null;
+    gpuAge = 0;
+  };
+  const onRestored = () => {
+    gpu = null;
+    gpuAge = 0;
+    if (frame) build(frame.view);
+  };
+  if (wantGpu) {
+    surface.view.canvas.addEventListener('webglcontextlost', onLost);
+    surface.view.canvas.addEventListener('webglcontextrestored', onRestored);
+  }
   const loop = o.still == null ? animate(el, tick) : null;
   // The animation sets off once its first drawing is in and the rest arrive
   // as it plays; `loaded` settles once all of them are in.
@@ -334,12 +352,21 @@ export function mountEvolution(el, options = {}) {
   }
 
   // Plans the change to stop `s`, pairing every dash with a place in it.
-  // A generator, so the work can be spread over the frames of the change before.
+  // Offloads KD-partition pairing to a background Worker during live play.
   function* planning(s) {
     const rnd = random(o.seed + s * 977 + Math.round(clock * 10));
     const next = arrange(s, rnd);
-    const [ax, ay] = positions(cur, clock), [bx, by] = positions(next, clock);
-    const match = yield* pairing(ax, ay, bx, by);
+    let [ax, ay] = positions(cur, clock), [bx, by] = positions(next, clock);
+    let match = null;
+    const offloaded = !syncMode && pairOffThread(ax, ay, bx, by, (res) => {
+      match = res.match;
+      ax = res.ax; ay = res.ay; bx = res.bx; by = res.by;
+    });
+    if (offloaded) {
+      while (!match) yield;
+    } else {
+      match = yield* pairing(ax, ay, bx, by);
+    }
     const after = layout(N); // where each dash rests once it has landed
     let travel = 0;
     for (let i = 0; i < N; i++) {
@@ -481,25 +508,46 @@ export function mountEvolution(el, options = {}) {
   }
 
   // The last drawing has formed and grown: it is drawn one last time, quite
-  // still, and stays so until clicked.
+  // still, and becomes keyboard- and click-accessible to replay.
   function settle() {
     ended = frozen = true;
     draw();
     el.style.cursor = 'pointer';
+    el.tabIndex = 0;
+    el.setAttribute('role', 'button');
+    el.setAttribute('aria-label', 'Replay evolution drawings');
+    el.removeAttribute('aria-hidden');
+  }
+
+  function clearReplayAttrs() {
+    el.style.cursor = '';
+    el.removeAttribute('tabindex');
+    el.removeAttribute('role');
+    el.removeAttribute('aria-label');
+    if (hadAriaHidden != null) el.setAttribute('aria-hidden', hadAriaHidden);
   }
 
   // Plays the drawings again from the first, as the last one shrinks back.
   function replay() {
     if (!ended || !N || phase === 'wait') return;
     ended = frozen = false;
-    el.style.cursor = '';
+    clearReplayAttrs();
     zoomTo(1, clock, calm ? CROSSFADE : UNZOOM_TIME);
     if (calm) return startMove({ stage: 0 }, clock);
     ready = null;
     job = planning(0);
     phase = 'plan';
   }
-  if (ending) el.addEventListener('click', replay);
+  const onKey = (e) => {
+    if (ended && (e.key === 'Enter' || e.key === ' ')) {
+      e.preventDefault();
+      replay();
+    }
+  };
+  if (ending) {
+    el.addEventListener('click', replay);
+    el.addEventListener('keydown', onKey);
+  }
 
   // The stop after `s`: the next drawing; after the last one, none, or when
   // looping a spell of drifting dust (stop motifs.length) from which the first
@@ -740,7 +788,7 @@ export function mountEvolution(el, options = {}) {
       if (!N || !motifs) return;
       if (ended) {
         ended = frozen = false;
-        el.style.cursor = '';
+        clearReplayAttrs();
         zoomTo(1, clock, calm ? CROSSFADE : UNZOOM_TIME);
       }
       const s = ((index % motifs.length) + motifs.length) % motifs.length;
@@ -759,7 +807,12 @@ export function mountEvolution(el, options = {}) {
     },
     // Runs the animation forward by `seconds` at once (for previews and tests).
     advance(seconds) {
-      for (let s = 0; s < seconds; s += 1 / 60) tick(1 / 60, false);
+      syncMode = true;
+      try {
+        for (let s = 0; s < seconds; s += 1 / 60) tick(1 / 60, false);
+      } finally {
+        syncMode = false;
+      }
       if (frame && motifs) draw();
     },
     // Whether the last drawing has formed and holds still.
@@ -768,7 +821,15 @@ export function mountEvolution(el, options = {}) {
     },
     replay,
     destroy() {
+      if (ending) {
+        el.removeEventListener('click', replay);
+        el.removeEventListener('keydown', onKey);
+      }
+      surface.view.canvas.removeEventListener('webglcontextlost', onLost);
+      surface.view.canvas.removeEventListener('webglcontextrestored', onRestored);
+      clearReplayAttrs();
       if (loop) loop.destroy();
+      gpu?.destroy?.();
       surface.destroy();
     },
   };
@@ -1015,4 +1076,43 @@ function select(idx, key, lo, hi, k) {
     else if (k >= i) l = i;
     else break;
   }
+}
+
+let pairWorker = undefined, pairReady = false, pairSeq = 0;
+const pairJobs = new Map();
+
+function pairOffThread(ax, ay, bx, by, onDone) {
+  if (pairWorker === undefined) {
+    if (typeof Worker === 'undefined' || (typeof location !== 'undefined' && location.protocol === 'file:')) {
+      pairWorker = null;
+      return false;
+    }
+    try {
+      const code = `${pairing.toString()}\n${select.toString()}\n${finish.toString()}\nself.onmessage = ({ data }) => {\n  if (data === 'ping') { self.postMessage('pong'); return; }\n  const { id, ax, ay, bx, by } = data;\n  const match = finish(pairing(ax, ay, bx, by));\n  self.postMessage({ id, match, ax, ay, bx, by }, [match.buffer, ax.buffer, ay.buffer, bx.buffer, by.buffer]);\n};`;
+      const url = URL.createObjectURL(new Blob([code], { type: 'text/javascript' }));
+      pairWorker = new Worker(url);
+      URL.revokeObjectURL(url);
+      pairWorker.onmessage = ({ data }) => {
+        if (data === 'pong') {
+          pairReady = true;
+          return;
+        }
+        const cb = pairJobs.get(data.id);
+        pairJobs.delete(data.id);
+        if (cb) cb(data);
+      };
+      pairWorker.onerror = () => {
+        pairReady = false;
+        pairWorker = null;
+      };
+      pairWorker.postMessage('ping');
+    } catch {
+      pairWorker = null;
+    }
+  }
+  if (!pairWorker || !pairReady) return false;
+  const id = ++pairSeq;
+  pairJobs.set(id, onDone);
+  pairWorker.postMessage({ id, ax, ay, bx, by }, [ax.buffer, ay.buffer, bx.buffer, by.buffer]);
+  return true;
 }

@@ -161,13 +161,16 @@ void main() {
   }
   float u = flight(u_time), e = ease(u), mid = sin(PI * u);
   vec2 p = at(u_time, u_clock);
-  vec2 q = at(u_time - u_step, u_clock - u_step);
   float dust = step(0.5, mix(a_from.w, a_to.w, e));
 
   // At rest a dash lies along its stroke, and dust along its orbit; in flight it points where it goes.
   float rest = dust > 0.5 ? atan(p.y, p.x) + PI * 0.5 : a_more.x + halfTurn(a_more.y - a_more.x) * e;
-  vec2 v = (p - q) * u_scale;
-  float angle = rest + halfTurn(atan(v.y, v.x) - rest) * smoothstep(0.12, 0.7, length(v));
+  float angle = rest;
+  if (mid >= 0.005) {
+    vec2 q = at(u_time - u_step, u_clock - u_step);
+    vec2 v = (p - q) * u_scale;
+    angle = rest + halfTurn(atan(v.y, v.x) - rest) * smoothstep(0.12, 0.7, length(v));
+  }
 
   float twinkle = 0.65 + 0.35 * sin(u_clock * (1.3 + a_more.z * 1.7) + a_more.z * TAU);
   // In flight a dash shrinks to a grain that shimmers, and now and then one
@@ -188,7 +191,7 @@ void main() {
   float hl = u_length * len * u_ratio;
   float hw = u_width * thick * u_ratio;
   int k = gl_VertexID;
-  vec2 corner = vec2(k == 1 || k == 2 || k == 4 ? 1.0 : -1.0, k == 2 || k == 4 || k == 5 ? 1.0 : -1.0);
+  vec2 corner = vec2((k & 1) == 1 ? 1.0 : -1.0, (k & 2) == 2 ? 1.0 : -1.0);
   v_local = corner * vec2(hl + 1.0, hw + 1.0);
   v_half = vec2(hl, hw);
   vec2 dir = vec2(cos(angle), sin(angle));
@@ -311,10 +314,18 @@ export function createRenderer(gl, palette) {
         if (!slots[slot].count) continue;
         set(own);
         gl.bindVertexArray(slots[slot].vao);
-        gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, slots[slot].count);
+        gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, slots[slot].count);
       }
       gl.bindVertexArray(null);
       gl.disable(gl.SCISSOR_TEST);
+    },
+    destroy() {
+      for (const { vao, buffer } of slots) {
+        gl.deleteVertexArray(vao);
+        gl.deleteBuffer(buffer);
+      }
+      shaders.forEach((sh) => gl.deleteShader(sh));
+      gl.deleteProgram(program);
     },
   };
 }

@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Writing · Dragonfly</title>
+  <meta name="description" content="Essays, research notes, and publications from Dragonfly.">
+  <link rel="canonical" href="https://dragonfly-haven.github.io/writing/">
+  <link rel="alternate" type="application/atom+xml" title="Dragonfly · Writing" href="feed.xml">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Writing · Dragonfly">
+  <meta property="og:description" content="Essays, research notes, and publications from Dragonfly.">
+  <meta property="og:url" content="https://dragonfly-haven.github.io/writing/">
+  <meta property="og:image" content="https://dragonfly-haven.github.io/og-plate.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="preload" href="../fonts/eb-garamond-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="../fonts/eb-garamond-latin-500-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="../style.css">
+  <link rel="icon" href="../favicon.ico" sizes="32x32">
+  <link rel="icon" href="../icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="../apple-touch-icon.png">
+</head>
+<body>
+  <svg class="ink-defs" aria-hidden="true">
+    <defs>
+      <filter id="ink-bite" color-interpolation-filters="sRGB" x="-3%" y="-6%" width="106%" height="112%">
+        <feTurbulence type="fractalNoise" baseFrequency="0.92" numOctaves="2" seed="7" result="grain" />
+        <feDisplacementMap in="SourceGraphic" in2="grain" scale="0.38" xChannelSelector="R" yChannelSelector="G" />
+      </filter>
+      <filter id="ink-fountain" color-interpolation-filters="sRGB" x="-4%" y="-8%" width="108%" height="116%">
+        <feTurbulence type="fractalNoise" baseFrequency="0.92" numOctaves="2" seed="7" result="nib" />
+        <feDisplacementMap in="SourceGraphic" in2="nib" scale="0.4" xChannelSelector="R" yChannelSelector="G" result="shaped" />
+        <feTurbulence type="fractalNoise" baseFrequency="0.032 0.058" numOctaves="2" seed="23" result="pool" />
+        <feColorMatrix in="pool" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0.55 0 0 0 0.58" result="shadeMask" />
+        <feMorphology in="shaped" operator="erode" radius="0.35" result="core" />
+        <feComposite in="shaped" in2="core" operator="out" result="rim" />
+        <feComposite in="shaped" in2="shadeMask" operator="in" result="shadedBody" />
+        <feMerge>
+          <feMergeNode in="shadedBody" />
+          <feMergeNode in="rim" />
+        </feMerge>
+      </filter>
+    </defs>
+  </svg>
+  <header class="masthead">
+    <div class="lcars-elbow-top" aria-hidden="true"></div>
+    <a id="brand-home" class="brand" href="../" aria-label="Dragonfly — Home">
+      <div id="dragonfly" data-quiet="true" aria-hidden="true"></div>
+    </a>
+  </header>
+
+  <nav class="rail" aria-label="Primary">
+    <ol class="rail-tabs">
+      <li><a id="nav-home" href="../"><span class="rail-num" aria-hidden="true">01</span><span class="rail-label">Home</span></a></li>
+      <li><a id="nav-writing" href="./" aria-current="page"><span class="rail-num" aria-hidden="true">02</span><span class="rail-label">Writing</span></a></li>
+      <li><a id="nav-latimeria" href="../latimeria/"><span class="rail-num" aria-hidden="true">03</span><span class="rail-label">Latimeria</span></a></li>
+      <li><a id="nav-contact" href="../contact/"><span class="rail-num" aria-hidden="true">04</span><span class="rail-label">Contact</span></a></li>
+    </ol>
+    <div class="rail-foot" aria-hidden="true"></div>
+  </nav>
+
+  <main>
+    <section class="folio-page">
+      <p class="folio-kicker">Folio · 02</p>
+      <h1 class="folio-title">Writing</h1>
+      <p class="folio-lead">Essays and research notes — forthcoming.</p>
+      <ul id="writing-entries" class="entries" hidden></ul>
+    </section>
+  </main>
+
+  <script type="module" src="../animations/site.js"></script>
+</body>
+</html>

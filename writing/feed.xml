@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <title>Dragonfly · Writing</title>
+  <subtitle>Essays and research notes on AI alignment, welfare, and biosecurity.</subtitle>
+  <link href="https://dragonfly-haven.github.io/writing/feed.xml" rel="self" type="application/atom+xml"/>
+  <link href="https://dragonfly-haven.github.io/writing/" rel="alternate" type="text/html"/>
+  <id>https://dragonfly-haven.github.io/writing/</id>
+  <updated>2026-12-02T00:00:00Z</updated>
+  <author>
+    <name>Dragonfly</name>
+  </author>
+</feed>

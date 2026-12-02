@@ -20,69 +20,113 @@ export function readSketch(text, tolerance = 1) {
   }
 }
 
-export function* parseSketch(text, tolerance = 1) {
-  const svg = new DOMParser().parseFromString(text, 'image/svg+xml').documentElement;
-  if (svg.localName !== 'svg') throw new Error('Not an SVG drawing');
-  const box = (svg.getAttribute('viewBox') || '').trim().split(/[\s,]+/).map(Number);
-  const [bx, by, width, height] = box.length === 4 && box.every(Number.isFinite)
-    ? box
-    : [0, 0, parseFloat(svg.getAttribute('width')) || 1000, parseFloat(svg.getAttribute('height')) || 1000];
-  const lines = [];
-  let done = 0;
+const TAG = /<!--[\s\S]*?-->|<\?[\s\S]*?\?>|<!\[CDATA\[[\s\S]*?\]\]>|<!DOCTYPE[^>]*>|<(\/?)([a-zA-Z][\w:-]*)([\s\S]*?)(\/?)>/g;
 
-  const walk = function* (el, matrix, weight, stroke) {
-    for (const child of el.children) {
-      if (++done % 150 === 0) yield;
-      const tag = child.localName;
-      if (SKIP.has(tag) || style(child, 'display') === 'none' || style(child, 'visibility') === 'hidden') continue;
-      const own = transform(child.getAttribute('transform'));
-      const m = own ? multiply(matrix, own) : matrix;
-      const w = parseFloat(style(child, 'stroke-width') ?? weight);
-      const s = style(child, 'stroke') ?? stroke;
-      if (tag === 'g' || tag === 'svg' || tag === 'a') {
-        yield* walk(child, m, w, s);
-        continue;
-      }
-      if (s === 'none') continue;
-      const scale = Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2]));
-      for (const pts of shape(child, tolerance)) {
-        if (pts.length < 4) continue;
-        for (let i = 0; i < pts.length; i += 2) {
-          const x = pts[i], y = pts[i + 1];
-          pts[i] = m[0] * x + m[2] * y + m[4];
-          pts[i + 1] = m[1] * x + m[3] * y + m[5];
-        }
-        lines.push({ points: pts, weight: (Number.isFinite(w) ? w : 1) * scale });
-      }
+export function* parseSketch(text, tolerance = 1) {
+  let width = 1000, height = 1000, seenSvg = false;
+  const lines = [];
+  const stack = [];
+  let skipDepth = 0, done = 0;
+
+  TAG.lastIndex = 0;
+  let m;
+  while ((m = TAG.exec(text)) !== null) {
+    if (++done % 150 === 0) yield;
+    const [, closing, rawName, attrs, selfClose] = m;
+    if (!rawName) continue;
+    const tag = rawName.includes(':') ? rawName.split(':').pop() : rawName;
+
+    if (skipDepth > 0) {
+      if (closing) skipDepth--;
+      else if (!selfClose) skipDepth++;
+      continue;
     }
-  };
-  yield;
-  yield* walk(svg, [1, 0, 0, 1, -bx, -by], 1, 'black');
+
+    if (closing) {
+      if (stack.length > 1 && (tag === 'g' || tag === 'svg' || tag === 'a')) stack.pop();
+      continue;
+    }
+
+    if (!seenSvg) {
+      if (tag !== 'svg') continue;
+      seenSvg = true;
+      const box = (attr(attrs, 'viewBox') || '').trim().split(/[\s,]+/).map(Number);
+      const [bx, by, w, h] = box.length === 4 && box.every(Number.isFinite)
+        ? box
+        : [0, 0, parseFloat(attr(attrs, 'width')) || 1000, parseFloat(attr(attrs, 'height')) || 1000];
+      width = w;
+      height = h;
+      const own = transform(attr(attrs, 'transform'));
+      const rootM = [1, 0, 0, 1, -bx, -by];
+      stack.push({
+        matrix: own ? multiply(rootM, own) : rootM,
+        weight: parseFloat(style(attrs, 'stroke-width') ?? 1),
+        stroke: style(attrs, 'stroke') ?? 'black',
+      });
+      continue;
+    }
+
+    if (SKIP.has(tag) || style(attrs, 'display') === 'none' || style(attrs, 'visibility') === 'hidden') {
+      if (!selfClose) skipDepth = 1;
+      continue;
+    }
+
+    const top = stack[stack.length - 1];
+    const own = transform(attr(attrs, 'transform'));
+    const mat = own ? multiply(top.matrix, own) : top.matrix;
+    const w = parseFloat(style(attrs, 'stroke-width') ?? top.weight);
+    const s = style(attrs, 'stroke') ?? top.stroke;
+
+    if (tag === 'g' || tag === 'svg' || tag === 'a') {
+      if (!selfClose) stack.push({ matrix: mat, weight: w, stroke: s });
+      continue;
+    }
+    if (s === 'none') continue;
+
+    const scale = Math.sqrt(Math.abs(mat[0] * mat[3] - mat[1] * mat[2]));
+    for (const pts of shape(tag, attrs, tolerance)) {
+      if (pts.length < 4) continue;
+      for (let i = 0; i < pts.length; i += 2) {
+        const x = pts[i], y = pts[i + 1];
+        pts[i] = mat[0] * x + mat[2] * y + mat[4];
+        pts[i + 1] = mat[1] * x + mat[3] * y + mat[5];
+      }
+      lines.push({ points: pts, weight: (Number.isFinite(w) ? w : 1) * scale });
+    }
+  }
+  if (!seenSvg) throw new Error('Not an SVG drawing');
   return { width, height, lines };
 }
 
+function attr(attrs, name) {
+  if (!attrs) return undefined;
+  const re = new RegExp(`(?:^|\\s)${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`);
+  const match = re.exec(attrs);
+  return match ? (match[1] ?? match[2]) : undefined;
+}
+
 // An attribute, or the same property set in the element's style attribute.
-function style(el, name) {
-  const css = el.getAttribute('style');
+function style(attrs, name) {
+  const css = attr(attrs, 'style');
   if (css) {
     const match = new RegExp(`(?:^|;)\\s*${name}\\s*:\\s*([^;]+)`).exec(css);
     if (match) return match[1].trim();
   }
-  return el.getAttribute(name) ?? undefined;
+  return attr(attrs, name);
 }
 
 // Polylines, as flat [x, y, ...] arrays in the element's own units.
-function shape(el, tol) {
-  const n = (name) => parseFloat(el.getAttribute(name)) || 0;
-  switch (el.localName) {
+function shape(tag, attrs, tol) {
+  const n = (name) => parseFloat(attr(attrs, name)) || 0;
+  switch (tag) {
     case 'path':
-      return path(el.getAttribute('d') || '', tol);
+      return path(attr(attrs, 'd') || '', tol);
     case 'line':
       return [[n('x1'), n('y1'), n('x2'), n('y2')]];
     case 'polyline':
     case 'polygon': {
-      const pts = (el.getAttribute('points') || '').trim().split(/[\s,]+/).map(Number).filter(Number.isFinite);
-      if (el.localName === 'polygon' && pts.length >= 4) pts.push(pts[0], pts[1]);
+      const pts = (attr(attrs, 'points') || '').trim().split(/[\s,]+/).map(Number).filter(Number.isFinite);
+      if (tag === 'polygon' && pts.length >= 4) pts.push(pts[0], pts[1]);
       return [pts];
     }
     case 'rect': {

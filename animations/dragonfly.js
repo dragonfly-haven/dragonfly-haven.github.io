@@ -721,12 +721,17 @@ function tube(path, radius, flat = 1) {
   // The spine, its sideways and upward directions and the radius, worked out
   // once at many points along it and blended between them.
   const K = 400;
+  let xMin = Infinity, xMax = -Infinity, yMin = Infinity, yMax = -Infinity, zMin = Infinity, zMax = -Infinity, rMax = 0;
   const table = Array.from({ length: K + 1 }, (_, i) => {
     const u = i / K, t = unit(sub(path(Math.min(1, u + 1e-3)), path(Math.max(0, u - 1e-3))));
-    const side = unit(cross(t, [0, 0, 1]));
-    return [...path(u), ...side, ...cross(side, t), radius(u)];
+    const side = unit(cross(t, [0, 0, 1])), q = path(u), r = radius(u);
+    xMin = Math.min(xMin, q[0] - r); xMax = Math.max(xMax, q[0] + r);
+    yMin = Math.min(yMin, q[1] - r); yMax = Math.max(yMax, q[1] + r);
+    zMin = Math.min(zMin, q[2] - r); zMax = Math.max(zMax, q[2] + r);
+    rMax = Math.max(rMax, r);
+    return [...q, ...side, ...cross(side, t), r];
   });
-  const samples = Array.from({ length: 121 }, (_, i) => i / 120);
+  const decY = table[K][1] < table[0][1];
   return {
     at(u, v) {
       const f = clamp(u, 0, 1) * K, i = Math.min(K - 1, Math.floor(f)), w = f - i, A = table[i], B = table[i + 1];
@@ -736,9 +741,18 @@ function tube(path, radius, flat = 1) {
     },
     out: (p, u) => sub(p, path(u)),
     inside(p, depth = 0) {
-      for (const u of samples) {
-        const q = path(u), r = radius(u) - depth;
-        if ((p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2 + (p[2] - q[2]) ** 2 < r * r) return true;
+      if (p[0] < xMin || p[0] > xMax || p[1] < yMin || p[1] > yMax || p[2] < zMin || p[2] > zMax) return false;
+      let lo = 0, hi = K;
+      while (lo < hi) {
+        const mid = (lo + hi) >> 1;
+        if (decY ? table[mid][1] > p[1] : table[mid][1] < p[1]) lo = mid + 1;
+        else hi = mid;
+      }
+      const span = Math.ceil((rMax / (Math.abs(table[K][1] - table[0][1]) || 1)) * K) + 3;
+      const a = Math.max(0, lo - span), b = Math.min(K, lo + span);
+      for (let i = a; i <= b; i += 2) {
+        const row = table[i], r = row[9] - depth;
+        if (r > 0 && (p[0] - row[0]) ** 2 + (p[1] - row[1]) ** 2 + (p[2] - row[2]) ** 2 < r * r) return true;
       }
       return false;
     },
