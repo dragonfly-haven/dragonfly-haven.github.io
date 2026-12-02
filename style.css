@@ -49,7 +49,7 @@
 
   --fly: clamp(61px, 7.2vw, 96px);
   --frame-pad: clamp(1rem, 2.3vw, 1.9rem);
-  --rail-col: clamp(9.25rem, 12.5vw, 11.25rem);
+  --rail-col: clamp(8rem, 10.8vw, 9.75rem);
   --spine-w: 7px;
   --rail-gap: 4px;
   --elbow-r: 26px;
@@ -188,10 +188,9 @@ body {
   position: relative;
   display: flex;
   align-items: center;
-  gap: 0.55rem;
   width: 100%;
   min-height: 2.35rem;
-  padding: 0.35rem 0.85rem 0.35rem calc(var(--spine-w) + 0.78rem);
+  padding: 0.35rem 0.85rem 0.35rem calc(var(--spine-w) + 0.82rem);
   color: var(--ink-muted);
   text-decoration: none;
   text-shadow: var(--ink-shadow);
@@ -208,16 +207,6 @@ body {
   width: var(--spine-w);
   background: var(--spine-idle);
   transition: background-color 0.2s ease;
-}
-
-.rail-num {
-  position: relative;
-  top: 0.03em;
-  font-size: 0.68rem;
-  letter-spacing: 0.08em;
-  font-feature-settings: "tnum" 1, "lnum" 1;
-  opacity: 0.75;
-  line-height: 1;
 }
 
 .rail-label {
@@ -248,11 +237,6 @@ body {
 
 .rail-tabs a[aria-current="page"]::before {
   background: var(--ink-deep);
-}
-
-.rail-tabs a[aria-current="page"] .rail-num {
-  color: var(--ochre);
-  opacity: 1;
 }
 
 /* Lower spine continuation & quiet bottom swept LCARS foot elbow */
