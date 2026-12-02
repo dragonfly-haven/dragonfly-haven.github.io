@@ -63,7 +63,7 @@ vec4 dash(vec2 a, vec2 b, float hw, bool square) {
   vec2 dir = len > 1e-4 ? d / len : vec2(1.0, 0.0);
   float hl = len * 0.5 + (square ? hw : 0.0);
   int k = gl_VertexID;
-  vec2 corner = vec2(k == 1 || k == 2 || k == 4 ? 1.0 : -1.0, k == 2 || k == 4 || k == 5 ? 1.0 : -1.0);
+  vec2 corner = vec2((k & 1) == 1 ? 1.0 : -1.0, (k & 2) == 2 ? 1.0 : -1.0);
   v_local = corner * vec2(hl + 1.0, hw + 1.0);
   v_half = vec2(hl, hw);
   return clip(((a + b) * 0.5 + dir * v_local.x + vec2(-dir.y, dir.x) * v_local.y) / u_ratio);
@@ -156,7 +156,7 @@ uniform vec2 u_view;
 out vec2 v_uv;
 void main() {
   int k = gl_VertexID;
-  vec2 corner = vec2(k == 1 || k == 2 || k == 4 ? 1.0 : 0.0, k == 2 || k == 4 || k == 5 ? 1.0 : 0.0);
+  vec2 corner = vec2((k & 1) == 1 ? 1.0 : 0.0, (k & 2) == 2 ? 1.0 : 0.0);
   v_uv = vec2(corner.x, 1.0 - corner.y);
   vec2 off = (u_shift / max(u_view, vec2(1.0))) * vec2(2.0, -2.0);
   gl_Position = vec4(corner * 2.0 - 1.0 + off, 0.0, 1.0);
@@ -351,13 +351,13 @@ export function createRenderer(canvas, ink) {
       posing(segment.uniform, fin, pose, 2);
       gl.uniform1f(segment.uniform.u_alpha, clearFade);
       gl.bindVertexArray(fin.clear.segs.vao);
-      gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, fin.clear.segs.count);
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, fin.clear.segs.count);
     }
     OVER();
     posing(segment.uniform, fin, pose);
     gl.uniform1f(segment.uniform.u_alpha, fade * tone);
     gl.bindVertexArray(fin.dashes.vao);
-    gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, fin.dashes.count);
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, fin.dashes.count);
     gl.uniform1f(segment.uniform.u_alpha, 1);
   };
   const image = (tex, alpha = 1) => {
@@ -368,7 +368,7 @@ export function createRenderer(canvas, ink) {
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, tex);
     gl.bindVertexArray(emptyVao);
-    gl.drawArrays(gl.TRIANGLES, 0, 6);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   };
 
   return {
@@ -413,7 +413,7 @@ export function createRenderer(canvas, ink) {
         gl.uniform1f(uniform.u_sand, rise.sand);
         gl.uniform3fv(uniform.u_sand_rgb, scene.sandRGB);
         gl.bindVertexArray(scene.rise.vao);
-        gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, scene.rise.count);
+        gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, scene.rise.count);
       } else {
         OVER();
         image(scene.body, 1);

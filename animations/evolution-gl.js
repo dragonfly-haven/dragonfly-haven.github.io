@@ -144,18 +144,21 @@ void main() {
     v_colour = vec4(0.0);
     return;
   }
-  float e = ease(flight(u_time));
+  float u = flight(u_time), e = ease(u), mid = sin(PI * u);
   vec3 p = at(u_time, u_clock);
-  vec3 q = at(u_time - u_step, u_clock - u_step);
 
   // Moving triangles point where they are going; resting ones turn to their stage's angle.
   // Equilateral triangles repeat every 120 degrees, so turns wrap modulo TAU/3.
   const float THIRD = TAU / 3.0;
-  vec2 v = (p.xy - q.xy) * u_scale;
   float rest = a_more.x + (mod(a_more.y - a_more.x + THIRD * 0.5, THIRD) - THIRD * 0.5) * e;
-  float heading = atan(v.y, v.x);
-  float w = smoothstep(0.12, 0.7, length(v));
-  float angle = rest + (mod(heading - rest + THIRD * 0.5, THIRD) - THIRD * 0.5) * w;
+  float angle = rest;
+  if (mid >= 0.005) {
+    vec3 q = at(u_time - u_step, u_clock - u_step);
+    vec2 v = (p.xy - q.xy) * u_scale;
+    float heading = atan(v.y, v.x);
+    float w = smoothstep(0.12, 0.7, length(v));
+    angle = rest + (mod(heading - rest + THIRD * 0.5, THIRD) - THIRD * 0.5) * w;
+  }
 
   // A gentle turn in depth: heights shift against the flat outline, dust drifts in parallax.
   float dust = mix(a_from.w, a_to.w, e);

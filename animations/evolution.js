@@ -72,7 +72,7 @@ export function mountEvolution(el, options = {}) {
   // With the GPU, its context and shaders are set up over the first frames
   // (see setup), so mounting costs the page almost nothing.
   let gpu = null, gpuAge = 0, wantGpu = !flat && o.gpu !== false;
-  let surface = mountCanvas(el, build, wantGpu ? { context: 'webgl2', attributes: { antialias: true, premultipliedAlpha: true, failIfMajorPerformanceCaveat: true }, defer: true } : undefined);
+  let surface = mountCanvas(el, build, wantGpu ? { context: 'webgl2', attributes: { antialias: true, premultipliedAlpha: true, depth: false, stencil: false, failIfMajorPerformanceCaveat: true }, defer: true } : undefined);
   const loop = o.still == null ? animate(el, tick) : null;
   surface.measure();
 

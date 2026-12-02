@@ -10,15 +10,20 @@ const root = document.documentElement;
 
 // Separable [1, 2, 1]/4 toroidal smoothing pass over an S × S heightfield.
 function smoothHeight(src, S, passes) {
-  let a = Float32Array.from(src);
+  let a = new Float32Array(src);
   let b = new Float32Array(S * S);
   const mask = S - 1;
   for (let p = 0; p < passes; p++) {
     for (let y = 0; y < S; y++) {
       const row = y * S;
-      for (let x = 0; x < S; x++) {
-        b[row + x] = (a[row + ((x - 1) & mask)] + 2 * a[row + x] + a[row + ((x + 1) & mask)]) * 0.25;
+      let xm = a[row + mask], x0 = a[row];
+      for (let x = 0; x < S - 1; x++) {
+        const xp = a[row + x + 1];
+        b[row + x] = (xm + 2 * x0 + xp) * 0.25;
+        xm = x0;
+        x0 = xp;
       }
+      b[row + mask] = (xm + 2 * x0 + a[row]) * 0.25;
     }
     for (let y = 0; y < S; y++) {
       const ym = ((y - 1) & mask) * S, y0 = y * S, yp = ((y + 1) & mask) * S;
@@ -57,7 +62,7 @@ export function buildPaperTile(rand, relief = 1) {
       sq += s * s;
     }
   }
-  const std = Math.sqrt(sq / slope.length) || 1;
+  const invStd = relief / (Math.sqrt(sq / slope.length) || 1);
 
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = S;
@@ -66,7 +71,7 @@ export function buildPaperTile(rand, relief = 1) {
   const data = img.data;
 
   for (let i = 0; i < slope.length; i++) {
-    const z = (slope[i] / std) * relief;
+    const z = slope[i] * invStd;
     const k = i * 4;
     // Neutral clean daylight highlight vs neutral cool-warm self-shadow (never brown dirt)
     const lit = z >= 0;
@@ -83,13 +88,15 @@ export function applyPaperGrain(target = root) {
   const key = 'dragonfly-smooth-roughness-v5';
   let url = null;
   try {
-    url = sessionStorage.getItem(key);
+    url = localStorage.getItem(key) || sessionStorage.getItem(key);
   } catch {}
   if (!url) {
     url = `url("${buildPaperTile(random(1968), 0.6)}")`;
     try {
-      sessionStorage.setItem(key, url);
-    } catch {}
+      localStorage.setItem(key, url);
+    } catch {
+      try { sessionStorage.setItem(key, url); } catch {}
+    }
   }
   target.style.setProperty('--paper-grain', url);
 }

@@ -20,7 +20,7 @@ export function readSketch(text, tolerance = 1) {
   }
 }
 
-const TAG = /<!--[\s\S]*?-->|<\?[\s\S]*?\?>|<!\[CDATA\[[\s\S]*?\]\]>|<!DOCTYPE[^>]*>|<(\/?)([a-zA-Z][\w:-]*)([\s\S]*?)(\/?)>/g;
+const TAG = /<!--[\s\S]*?-->|<\?[\s\S]*?\?>|<!\[CDATA\[[\s\S]*?\]\]>|<!DOCTYPE[^>]*>|<(\/?)([a-zA-Z][\w:-]*)([^>]*)>/g;
 
 export function* parseSketch(text, tolerance = 1) {
   let width = 1000, height = 1000, seenSvg = false;
@@ -31,10 +31,13 @@ export function* parseSketch(text, tolerance = 1) {
   TAG.lastIndex = 0;
   let m;
   while ((m = TAG.exec(text)) !== null) {
-    if (++done % 150 === 0) yield;
-    const [, closing, rawName, attrs, selfClose] = m;
+    if (++done % 250 === 0) yield;
+    const [, closing, rawName, rawAttrs] = m;
     if (!rawName) continue;
-    const tag = rawName.includes(':') ? rawName.split(':').pop() : rawName;
+    const colon = rawName.indexOf(':');
+    const tag = colon >= 0 ? rawName.slice(colon + 1) : rawName;
+    const selfClose = rawAttrs.length > 0 && rawAttrs.charCodeAt(rawAttrs.length - 1) === 47;
+    const attrs = selfClose ? rawAttrs.slice(0, -1) : rawAttrs;
 
     if (skipDepth > 0) {
       if (closing) skipDepth--;
@@ -56,26 +59,33 @@ export function* parseSketch(text, tolerance = 1) {
         : [0, 0, parseFloat(attr(attrs, 'width')) || 1000, parseFloat(attr(attrs, 'height')) || 1000];
       width = w;
       height = h;
-      const own = transform(attr(attrs, 'transform'));
+      const own = attrs.includes('transform') ? transform(attr(attrs, 'transform')) : null;
       const rootM = [1, 0, 0, 1, -bx, -by];
+      const css = attrs.includes('style') ? attr(attrs, 'style') : undefined;
       stack.push({
         matrix: own ? multiply(rootM, own) : rootM,
-        weight: parseFloat(style(attrs, 'stroke-width') ?? 1),
-        stroke: style(attrs, 'stroke') ?? 'black',
+        weight: parseFloat(styleWith(attrs, css, 'stroke-width') ?? 1),
+        stroke: styleWith(attrs, css, 'stroke') ?? 'black',
       });
       continue;
     }
 
-    if (SKIP.has(tag) || style(attrs, 'display') === 'none' || style(attrs, 'visibility') === 'hidden') {
+    const css = attrs.includes('style') ? attr(attrs, 'style') : undefined;
+    if (
+      SKIP.has(tag)
+      || ((css || attrs.includes('display')) && styleWith(attrs, css, 'display') === 'none')
+      || ((css || attrs.includes('visibility')) && styleWith(attrs, css, 'visibility') === 'hidden')
+    ) {
       if (!selfClose) skipDepth = 1;
       continue;
     }
 
     const top = stack[stack.length - 1];
-    const own = transform(attr(attrs, 'transform'));
+    const own = attrs.includes('transform') ? transform(attr(attrs, 'transform')) : null;
     const mat = own ? multiply(top.matrix, own) : top.matrix;
-    const w = parseFloat(style(attrs, 'stroke-width') ?? top.weight);
-    const s = style(attrs, 'stroke') ?? top.stroke;
+    const wRaw = css || attrs.includes('stroke-width') ? styleWith(attrs, css, 'stroke-width') : undefined;
+    const w = wRaw !== undefined ? parseFloat(wRaw) : top.weight;
+    const s = (css || attrs.includes('stroke') ? styleWith(attrs, css, 'stroke') : undefined) ?? top.stroke;
 
     if (tag === 'g' || tag === 'svg' || tag === 'a') {
       if (!selfClose) stack.push({ matrix: mat, weight: w, stroke: s });
@@ -83,33 +93,73 @@ export function* parseSketch(text, tolerance = 1) {
     }
     if (s === 'none') continue;
 
-    const scale = Math.sqrt(Math.abs(mat[0] * mat[3] - mat[1] * mat[2]));
+    const m0 = mat[0], m1 = mat[1], m2 = mat[2], m3 = mat[3], m4 = mat[4], m5 = mat[5];
+    const isIdentity = m0 === 1 && m1 === 0 && m2 === 0 && m3 === 1 && m4 === 0 && m5 === 0;
+    const scale = isIdentity ? 1 : Math.sqrt(Math.abs(m0 * m3 - m1 * m2));
+    const lineWeight = (Number.isFinite(w) ? w : 1) * scale;
     for (const pts of shape(tag, attrs, tolerance)) {
       if (pts.length < 4) continue;
-      for (let i = 0; i < pts.length; i += 2) {
-        const x = pts[i], y = pts[i + 1];
-        pts[i] = mat[0] * x + mat[2] * y + mat[4];
-        pts[i + 1] = mat[1] * x + mat[3] * y + mat[5];
+      if (!isIdentity) {
+        for (let i = 0; i < pts.length; i += 2) {
+          const x = pts[i], y = pts[i + 1];
+          pts[i] = m0 * x + m2 * y + m4;
+          pts[i + 1] = m1 * x + m3 * y + m5;
+        }
       }
-      lines.push({ points: pts, weight: (Number.isFinite(w) ? w : 1) * scale });
+      lines.push({ points: pts, weight: lineWeight });
     }
   }
   if (!seenSvg) throw new Error('Not an SVG drawing');
   return { width, height, lines };
 }
 
+const ATTR_RE = new Map();
+const STYLE_RE = new Map();
+
 function attr(attrs, name) {
   if (!attrs) return undefined;
-  const re = new RegExp(`(?:^|\\s)${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`);
+  let re = ATTR_RE.get(name);
+  if (!re) {
+    re = new RegExp(`(?:^|\\s)${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`);
+    ATTR_RE.set(name, re);
+  }
   const match = re.exec(attrs);
   return match ? (match[1] ?? match[2]) : undefined;
 }
 
-// An attribute, or the same property set in the element's style attribute.
-function style(attrs, name) {
-  const css = attr(attrs, 'style');
+// Fast O(1) slice for <path d="..."> without running regex backtracking over multi-KB path strings.
+function pathAttrD(attrs) {
+  const len = attrs.length;
+  for (let idx = 0; idx < len; ) {
+    const pos = attrs.indexOf('d', idx);
+    if (pos < 0) return '';
+    const prev = pos === 0 ? 32 : attrs.charCodeAt(pos - 1);
+    if (prev === 32 || prev === 9 || prev === 10 || prev === 13) {
+      let k = pos + 1;
+      while (k < len && attrs.charCodeAt(k) <= 32) k++;
+      if (k < len && attrs.charCodeAt(k) === 61) {
+        k++;
+        while (k < len && attrs.charCodeAt(k) <= 32) k++;
+        const q = attrs.charCodeAt(k);
+        if (q === 34 || q === 39) {
+          const end = attrs.indexOf(q === 34 ? '"' : "'", k + 1);
+          return end >= 0 ? attrs.slice(k + 1, end) : '';
+        }
+      }
+    }
+    idx = pos + 1;
+  }
+  return '';
+}
+
+function styleWith(attrs, css, name) {
   if (css) {
-    const match = new RegExp(`(?:^|;)\\s*${name}\\s*:\\s*([^;]+)`).exec(css);
+    let re = STYLE_RE.get(name);
+    if (!re) {
+      re = new RegExp(`(?:^|;)\\s*${name}\\s*:\\s*([^;]+)`);
+      STYLE_RE.set(name, re);
+    }
+    const match = re.exec(css);
     if (match) return match[1].trim();
   }
   return attr(attrs, name);
@@ -120,7 +170,7 @@ function shape(tag, attrs, tol) {
   const n = (name) => parseFloat(attr(attrs, name)) || 0;
   switch (tag) {
     case 'path':
-      return path(attr(attrs, 'd') || '', tol);
+      return path(pathAttrD(attrs), tol);
     case 'line':
       return [[n('x1'), n('y1'), n('x2'), n('y2')]];
     case 'polyline':
@@ -152,27 +202,39 @@ function ellipse(cx, cy, rx, ry, tol) {
   return pts;
 }
 
-const NUMBER = /[-+]?(?:\d*\.\d+|\d+\.?)(?:[eE][-+]?\d+)?/y;
-
 // Every SVG path command, flattened into one polyline per subpath.
 function path(d, tol) {
-  const out = [];
+  const out = [], len = d.length;
   let i = 0, cmd = '', last = '';
   let x = 0, y = 0, sx = 0, sy = 0, cx = 0, cy = 0, line = null;
   const skip = () => {
-    while (i < d.length && (d[i] === ' ' || d[i] === ',' || d[i] === '\n' || d[i] === '\t' || d[i] === '\r')) i++;
+    while (i < len) {
+      const c = d.charCodeAt(i);
+      if (c === 32 || c === 44 || c === 10 || c === 9 || c === 13) i++;
+      else break;
+    }
   };
   const num = () => {
     skip();
-    NUMBER.lastIndex = i;
-    const m = NUMBER.exec(d);
-    if (!m) throw new Error(`Bad number in path at ${i}`);
-    i = NUMBER.lastIndex;
-    return parseFloat(m[0]);
+    const start = i;
+    if (i < len && (d.charCodeAt(i) === 43 || d.charCodeAt(i) === 45)) i++;
+    let digits = false;
+    while (i < len && d.charCodeAt(i) >= 48 && d.charCodeAt(i) <= 57) { i++; digits = true; }
+    if (i < len && d.charCodeAt(i) === 46) {
+      i++;
+      while (i < len && d.charCodeAt(i) >= 48 && d.charCodeAt(i) <= 57) { i++; digits = true; }
+    }
+    if (!digits) throw new Error(`Bad number in path at ${start}`);
+    if (i < len && (d.charCodeAt(i) === 101 || d.charCodeAt(i) === 69)) {
+      i++;
+      if (i < len && (d.charCodeAt(i) === 43 || d.charCodeAt(i) === 45)) i++;
+      while (i < len && d.charCodeAt(i) >= 48 && d.charCodeAt(i) <= 57) i++;
+    }
+    return parseFloat(d.slice(start, i));
   };
   const flag = () => {
     skip();
-    return d[i++] === '1';
+    return d.charCodeAt(i++) === 49;
   };
   const to = (px, py) => {
     if (!line) {
@@ -181,10 +243,11 @@ function path(d, tol) {
     }
     line.push(px, py);
   };
-  const steps = (len) => Math.min(256, Math.max(1, Math.ceil(len / tol)));
+  const steps = (l) => Math.min(256, Math.max(1, Math.ceil(l / tol)));
 
-  for (skip(); i < d.length; skip()) {
-    if (/[a-zA-Z]/.test(d[i])) cmd = d[i++];
+  for (skip(); i < len; skip()) {
+    const ch = d.charCodeAt(i);
+    if ((ch >= 65 && ch <= 90) || (ch >= 97 && ch <= 122)) cmd = d[i++];
     else if (!cmd) throw new Error('Path without a command');
     const rel = cmd >= 'a', C = cmd.toUpperCase();
     const ox = rel ? x : 0, oy = rel ? y : 0;
@@ -340,3 +403,29 @@ function multiply(m, n) {
     m[0] * n[4] + m[2] * n[5] + m[4], m[1] * n[4] + m[3] * n[5] + m[5],
   ];
 }
+
+if (typeof DedicatedWorkerGlobalScope !== 'undefined' && self instanceof DedicatedWorkerGlobalScope) {
+  self.onmessage = ({ data }) => {
+    const { id, text, tolerance } = data;
+    try {
+      const { width, height, lines } = readSketch(text, tolerance);
+      let total = 0;
+      for (let i = 0; i < lines.length; i++) total += lines[i].points.length;
+      const coords = new Float64Array(total);
+      const weights = new Float64Array(lines.length);
+      const lengths = new Uint32Array(lines.length);
+      let off = 0;
+      for (let i = 0; i < lines.length; i++) {
+        const pts = lines[i].points;
+        coords.set(pts, off);
+        weights[i] = lines[i].weight;
+        lengths[i] = pts.length;
+        off += pts.length;
+      }
+      self.postMessage({ id, width, height, coords, weights, lengths }, [coords.buffer, weights.buffer, lengths.buffer]);
+    } catch {
+      self.postMessage({ id, error: true });
+    }
+  };
+}
+

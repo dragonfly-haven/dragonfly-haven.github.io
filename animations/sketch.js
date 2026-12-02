@@ -98,20 +98,23 @@ async function listMotifs(url, first = 0) {
       sketch: null,
     }));
   const ordered = list.map((_, k) => list[(((first + k) % list.length) + list.length) % list.length]);
-  const loadOne = (m) => fetch(m.file)
+  const loadOne = (m, background = false) => fetch(m.file)
     .then((response) => {
       if (!response.ok) throw new Error(`${response.status} for ${m.file}`);
       return response.text();
     })
-    .then((text) => (m.text = text), (error) => {
+    .then((text) => {
+      m.text = text;
+      if (background) parseSvgOffThread(m);
+    }, (error) => {
       console.warn('Evolution sketches: could not load a drawing.', error);
       m.text = BLANK;
     });
   // Fetch the opening drawing first alone so it starts soonest, then pull the rest 3 at a time.
-  const fetched = (ordered.length ? loadOne(ordered[0]) : Promise.resolve()).then(() => {
+  const fetched = (ordered.length ? loadOne(ordered[0], false) : Promise.resolve()).then(() => {
     let cursor = 1;
     const lane = async () => {
-      while (cursor < ordered.length) await loadOne(ordered[cursor++]);
+      while (cursor < ordered.length) await loadOne(ordered[cursor++], true);
     };
     return Promise.all([lane(), lane(), lane()]);
   });
@@ -201,7 +204,7 @@ export function mountEvolution(el, options = {}) {
     const t0 = performance.now();
     do {
       if (!sampler) {
-        if (!queue.length || motifs[queue[0]].text == null) return; // the next drawing hasn't arrived yet
+        if (!queue.length || (!motifs[queue[0]].sketch && motifs[queue[0]].text == null)) return; // the next drawing hasn't arrived yet
         const s = queue.shift();
         sampler = { s, steps: sample(motifs[s], random(o.seed + s * 101)) };
       }
@@ -245,7 +248,10 @@ export function mountEvolution(el, options = {}) {
   // for the dashes it has, is laid again with wider gaps.
   // A generator that pauses between slices of the work.
   function* sample(motif, rnd) {
-    if (!motif.sketch) motif.sketch = yield* parseSketch(motif.text);
+    if (!motif.sketch) {
+      motif.sketch = yield* parseSketch(motif.text);
+      motif.text = '';
+    }
     const sketch = motif.sketch, scale = 200 / Math.max(sketch.width, sketch.height);
     for (let spread = 1; ; ) {
       const p = yield* lay(sketch, scale, (frame.dash * frame.gap * spread) / frame.unit, rnd);
@@ -706,10 +712,12 @@ export function mountEvolution(el, options = {}) {
         const fx = at[0], fy = at[1];
         place(data, d + 4, clock);
         let x = fx + (at[0] - fx) * e, y = fy + (at[1] - fy) * e;
-        curl(noise, x * MOTION.freq, y * MOTION.freq, clock * 0.08, c2);
         const mid = Math.sin(Math.PI * u), amp = MOTION.breath * alive + swirl * mid;
-        x += c2[0] * amp;
-        y += c2[1] * amp;
+        if (amp > 0) {
+          curl(noise, x * MOTION.freq, y * MOTION.freq, clock * 0.08, c2);
+          x += c2[0] * amp;
+          y += c2[1] * amp;
+        }
         // each grain drifts its own slow loop, a little upwards, like dust in a sunbeam
         const seed = data[d + 14], kk = (seed * 91.7) % 1, turn = seed * Math.PI * 14 + clock * (0.25 + 0.35 * kk), m2 = mid * mid;
         x += Math.cos(turn) * MOTION.scatter * (0.35 + 0.65 * kk) * m2;
@@ -792,7 +800,7 @@ export function mountEvolution(el, options = {}) {
         zoomTo(1, clock, calm ? CROSSFADE : UNZOOM_TIME);
       }
       const s = ((index % motifs.length) + motifs.length) % motifs.length;
-      if (!samples.has(s) && motifs[s].text == null) return; // not here yet
+      if (!samples.has(s) && !motifs[s].sketch && motifs[s].text == null) return; // not here yet
       if (!samples.has(s)) samples.set(s, finish(sample(motifs[s], random(o.seed + s * 101))));
       ready = null;
       if (calm) return startMove({ stage: s }, clock);
@@ -893,8 +901,10 @@ function* lay(sketch, scale, step, rnd) {
 function drawDashes(ctx, n, d, length, width) {
   const L = length / 2, W = width / 2;
   const quad = (i) => {
-    const ux = Math.cos(d.a[i]) * L * d.s[i], uy = Math.sin(d.a[i]) * L * d.s[i];
-    const vx = -Math.sin(d.a[i]) * W * d.z[i], vy = Math.cos(d.a[i]) * W * d.z[i];
+    const ca = Math.cos(d.a[i]), sa = Math.sin(d.a[i]);
+    const ls = L * d.s[i], wz = W * d.z[i];
+    const ux = ca * ls, uy = sa * ls;
+    const vx = -sa * wz, vy = ca * wz;
     const px = d.x[i], py = d.y[i];
     ctx.moveTo(px - ux - vx, py - uy - vy);
     ctx.lineTo(px + ux - vx, py + uy - vy);
@@ -906,23 +916,39 @@ function drawDashes(ctx, n, d, length, width) {
   const pass = (mode, alpha) => {
     ctx.globalAlpha = baseAlpha * alpha;
     for (let k = 0; k < YELLOW.length; k++) {
-      ctx.beginPath();
+      let any = false;
       for (let i = 0; i < n; i++) {
         if (d.c[i] !== k || d.s[i] < 0.02 || (d.mode && d.mode[i] !== mode)) continue;
+        if (!any) {
+          ctx.beginPath();
+          any = true;
+        }
         quad(i);
       }
-      ctx.fillStyle = YELLOW[k];
-      ctx.fill();
+      if (any) {
+        ctx.fillStyle = YELLOW[k];
+        ctx.fill();
+      }
     }
   };
   pass(0, 1);
   if (d.mode) {
     pass(1, 0.62);
-    ctx.globalAlpha = baseAlpha * 0.9;
-    ctx.beginPath();
-    for (let i = 0; i < n; i++) if (d.mode[i] === 2 && d.s[i] >= 0.02) quad(i);
-    ctx.fillStyle = '#d18f05';
-    ctx.fill();
+    let anyGlint = false;
+    for (let i = 0; i < n; i++) {
+      if (d.mode[i] === 2 && d.s[i] >= 0.02) {
+        if (!anyGlint) {
+          ctx.beginPath();
+          anyGlint = true;
+        }
+        quad(i);
+      }
+    }
+    if (anyGlint) {
+      ctx.globalAlpha = baseAlpha * 0.9;
+      ctx.fillStyle = '#d18f05';
+      ctx.fill();
+    }
   }
   ctx.globalAlpha = baseAlpha;
 }
@@ -1076,6 +1102,47 @@ function select(idx, key, lo, hi, k) {
     else if (k >= i) l = i;
     else break;
   }
+}
+
+let svgWorker = undefined, svgSeq = 0;
+const svgJobs = new Map();
+
+function parseSvgOffThread(motif) {
+  if (!motif.text || motif.sketch) return;
+  if (svgWorker === undefined) {
+    if (typeof Worker === 'undefined' || (typeof location !== 'undefined' && location.protocol === 'file:')) {
+      svgWorker = null;
+      return;
+    }
+    try {
+      svgWorker = new Worker(new URL('./svg.js', import.meta.url), { type: 'module' });
+      svgWorker.onmessage = ({ data }) => {
+        const m = svgJobs.get(data.id);
+        svgJobs.delete(data.id);
+        if (!m || data.error || m.sketch) return;
+        const { width, height, coords, weights, lengths } = data;
+        const lines = new Array(lengths.length);
+        let off = 0;
+        for (let i = 0; i < lengths.length; i++) {
+          const len = lengths[i];
+          lines[i] = { points: coords.subarray(off, off + len), weight: weights[i] };
+          off += len;
+        }
+        m.sketch = { width, height, lines };
+        m.text = '';
+      };
+      svgWorker.onerror = () => {
+        svgJobs.clear();
+        svgWorker = null;
+      };
+    } catch {
+      svgWorker = null;
+    }
+  }
+  if (!svgWorker) return;
+  const id = ++svgSeq;
+  svgJobs.set(id, motif);
+  svgWorker.postMessage({ id, text: motif.text, tolerance: 1 });
 }
 
 let pairWorker = undefined, pairReady = false, pairSeq = 0;

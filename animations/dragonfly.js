@@ -263,9 +263,13 @@ export function mountDragonfly(el, options = {}) {
   let clock = 0, swing = 0, hovered = false, focused = false, helloUntil = 0, loop = null;
   const beating = () => !calm && (o.beat || hovered || focused || performance.now() < helloUntil);
   // Scratch space for each frame, so that drawing one makes no garbage.
-  const R = new Float64Array(9), M = new Float64Array(9), cosine = new Float64Array(TWIST_LEVELS + 1), sine = new Float64Array(TWIST_LEVELS + 1);
+  const R = new Float64Array(9), M = new Float64Array(9);
+  const Cxl = new Float64Array(TWIST_LEVELS + 1), Cyl = new Float64Array(TWIST_LEVELS + 1), Czl = new Float64Array(TWIST_LEVELS + 1);
   const order = new Int8Array(wings.length), facing = new Float64Array(wings.length), pitches = new Float64Array(wings.length);
   const axes = wings.map(() => new Float64Array(9)); // S, C and K of each wing, in camera space
+  const trailOrder = new Int8Array(wings.length), trailFacing = new Float64Array(wings.length), trailPitches = new Float64Array(wings.length);
+  const trailAxes = wings.map(() => new Float64Array(9));
+  let bounds = null;
 
   const surface = mountSurface(el, build);
   // It fades in once its first layout is ready, rather than popping in.
@@ -336,28 +340,41 @@ export function mountDragonfly(el, options = {}) {
   const pitchOf = (phase, amount) => amount * ((PITCH[0] + PITCH[1]) / 2 + ((PITCH[1] - PITCH[0]) / 2) * (Math.tanh(3 * Math.cos(phase + ADVANCE)) / Math.tanh(3)));
   const phaseOf = (pair, at) => TAU * (BEAT * at - (pair ? LEAD : 0));
 
-  function* layout(view) {
-    // Fit the dragonfly, with its wings anywhere in their beat, into the element.
+  function computeBounds() {
     let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
-    const extend = (q) => {
-      const k = DISTANCE / (DISTANCE - q[2]);
-      x0 = Math.min(x0, q[0] * k); x1 = Math.max(x1, q[0] * k);
-      y0 = Math.min(y0, q[1] * k); y1 = Math.max(y1, q[1] * k);
+    const extendXYZ = (qx, qy, qz) => {
+      const k = DISTANCE / (DISTANCE - qz);
+      const px = qx * k, py = qy * k;
+      if (px < x0) x0 = px;
+      if (px > x1) x1 = px;
+      if (py < y0) y0 = py;
+      if (py > y1) y1 = py;
     };
-    for (const part of parts) for (let u = 0; u <= 1; u += 1 / 12) for (let v = 0; v < 1; v += 1 / 12) extend(apply(G, part.surface.at(u, v)));
-    for (const limb of limbs) for (const p of limb.pts) extend(apply(G, p));
+    const extend = (p) => extendXYZ(G[0] * p[0] + G[1] * p[1] + G[2] * p[2], G[3] * p[0] + G[4] * p[1] + G[5] * p[2], G[6] * p[0] + G[7] * p[1] + G[8] * p[2]);
+    for (const part of parts) for (let u = 0; u <= 1; u += 1 / 12) for (let v = 0; v < 1; v += 1 / 12) extend(part.surface.at(u, v));
+    for (const limb of limbs) for (const p of limb.pts) extend(p);
     wings.forEach((w, i) => {
-      const { length, chord } = w.spec, f = frames[i];
+      const { length, chord } = w.spec, f = frames[i], T = roots[i];
       const outline = w.spec.lead.concat(w.spec.trail).map(([s, c]) => [s * length, c * chord]);
       for (let k = 0; k < 16; k++) {
         const phase = phaseOf(w.pair, k / 16 / BEAT), pitch = pitchOf(phase, 1);
-        const Mk = mul(G, axisAngle(f.stroke, flapOf(phase, 1, w.pair))), S = apply(Mk, f.S), C = apply(Mk, f.C), K = apply(Mk, f.K);
+        axisAngleInto(R, f.stroke, flapOf(phase, 1, w.pair));
+        mulInto(M, G, R);
+        const S0 = M[0] * f.S[0] + M[1] * f.S[1] + M[2] * f.S[2], S1 = M[3] * f.S[0] + M[4] * f.S[1] + M[5] * f.S[2], S2 = M[6] * f.S[0] + M[7] * f.S[1] + M[8] * f.S[2];
+        const C0 = M[0] * f.C[0] + M[1] * f.C[1] + M[2] * f.C[2], C1 = M[3] * f.C[0] + M[4] * f.C[1] + M[5] * f.C[2], C2 = M[6] * f.C[0] + M[7] * f.C[1] + M[8] * f.C[2];
+        const K0 = M[0] * f.K[0] + M[1] * f.K[1] + M[2] * f.K[2], K1 = M[3] * f.K[0] + M[4] * f.K[1] + M[5] * f.K[2], K2 = M[6] * f.K[0] + M[7] * f.K[1] + M[8] * f.K[2];
         for (const [s, c] of outline) {
           const a = pitch * f.side * TWIST(s / length), ca = Math.cos(a), sa = Math.sin(a);
-          extend([0, 1, 2].map((j) => roots[i][j] + S[j] * s + (C[j] * ca + K[j] * sa) * c));
+          extendXYZ(T[0] + S0 * s + (C0 * ca + K0 * sa) * c, T[1] + S1 * s + (C1 * ca + K1 * sa) * c, T[2] + S2 * s + (C2 * ca + K2 * sa) * c);
         }
       }
     });
+    return [x0, x1, y0, y1];
+  }
+
+  function* layout(view) {
+    // Fit the dragonfly, with its wings anywhere in their beat, into the element.
+    const [x0, x1, y0, y1] = (bounds ||= computeBounds());
     const { width, height, ratio } = view;
     const scale = Math.min(width / (x1 - x0), height / (y1 - y0)) * o.fit;
     const next = {
@@ -529,22 +546,22 @@ export function mountDragonfly(el, options = {}) {
     }
   }
 
-  function poseWings(at) {
+  function poseWings(at, outAxes, outPitches, outFacing, outOrder) {
     for (let i = 0; i < wings.length; i++) {
       const w = wings[i], f = frames[i], phase = phaseOf(w.pair, at);
       axisAngleInto(R, f.stroke, flapOf(phase, swing, w.pair));
       mulInto(M, G, R);
-      const A = axes[i];
+      const A = outAxes[i];
       for (let j = 0; j < 3; j++) {
         A[j] = M[j * 3] * f.S[0] + M[j * 3 + 1] * f.S[1] + M[j * 3 + 2] * f.S[2];
         A[3 + j] = M[j * 3] * f.C[0] + M[j * 3 + 1] * f.C[1] + M[j * 3 + 2] * f.C[2];
         A[6 + j] = M[j * 3] * f.K[0] + M[j * 3 + 1] * f.K[1] + M[j * 3 + 2] * f.K[2];
       }
-      pitches[i] = pitchOf(phase, swing) * f.side;
+      outPitches[i] = pitchOf(phase, swing) * f.side;
       // Seen edge on, a wing would clot into a black blade, so it fades as it turns away.
-      const am = pitches[i] * TWIST(0.6);
-      facing[i] = 0.3 + 0.7 * smooth(clamp(Math.abs(A[8] * Math.cos(am) - A[5] * Math.sin(am)) / 0.45, 0, 1));
-      order[i] = A[2] > 0 ? 1 : 0;
+      const am = outPitches[i] * TWIST(0.6);
+      outFacing[i] = 0.3 + 0.7 * smooth(clamp(Math.abs(A[8] * Math.cos(am) - A[5] * Math.sin(am)) / 0.45, 0, 1));
+      outOrder[i] = A[2] > 0 ? 1 : 0;
     }
   }
 
@@ -561,39 +578,33 @@ export function mountDragonfly(el, options = {}) {
     ctx.lineCap = 'butt';
     ctx.lineJoin = 'round';
     const trail = swing > 0.45 ? 0.08 * smooth((swing - 0.45) / 0.55) : 0;
-    if (trail > 0) {
-      poseWings(clock - 0.0055);
-      ctx.setTransform(kx, 0, 0, ky, 0, bob);
-      for (let i = 0; i < wings.length; i++) if (!order[i]) drawWing(ctx, i, trail);
-    }
-    poseWings(clock);
+    if (trail > 0) poseWings(clock - 0.0055, trailAxes, trailPitches, trailFacing, trailOrder);
+    poseWings(clock, axes, pitches, facing, order);
     ctx.setTransform(kx, 0, 0, ky, 0, bob);
-    for (let i = 0; i < wings.length; i++) if (!order[i]) drawWing(ctx, i, 1);
+    if (trail > 0) for (let i = 0; i < wings.length; i++) if (!trailOrder[i]) drawWing(ctx, i, trail, trailAxes, trailPitches, trailFacing);
+    for (let i = 0; i < wings.length; i++) if (!order[i]) drawWing(ctx, i, 1, axes, pitches, facing);
     // The body, copied pixel for pixel.
     ctx.setTransform(1, 0, 0, 1, 0, bob);
     ctx.globalAlpha = 1;
     ctx.drawImage(lay.body, 0, 0, canvas.width, canvas.height);
-    if (trail > 0) {
-      poseWings(clock - 0.0055);
-      ctx.setTransform(kx, 0, 0, ky, 0, bob);
-      for (let i = 0; i < wings.length; i++) if (order[i]) drawWing(ctx, i, trail);
-      poseWings(clock);
-    }
     ctx.setTransform(kx, 0, 0, ky, 0, bob);
-    for (let i = 0; i < wings.length; i++) if (order[i]) drawWing(ctx, i, 1);
+    if (trail > 0) for (let i = 0; i < wings.length; i++) if (trailOrder[i]) drawWing(ctx, i, trail, trailAxes, trailPitches, trailFacing);
+    for (let i = 0; i < wings.length; i++) if (order[i]) drawWing(ctx, i, 1, axes, pitches, facing);
     ctx.globalAlpha = 1;
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
   }
 
   // Strokes wing i where it is now, one path per weight.
-  function drawWing(ctx, i, alpha = 1) {
-    const { scale, ox, oy, lines, wingWidth, lineAlpha } = lay, A = axes[i], T = roots[i];
+  function drawWing(ctx, i, alpha, curAxes, curPitches, curFacing) {
+    const { scale, ox, oy, lines, wingWidth, lineAlpha } = lay, A = curAxes[i], T = roots[i];
     const Sx = A[0], Sy = A[1], Sz = A[2], Cx = A[3], Cy = A[4], Cz = A[5], Kx = A[6], Ky = A[7], Kz = A[8];
-    // The pitch at each share of it, from the root to the tip.
+    const T0 = T[0], T1 = T[1], T2 = T[2], pitch = curPitches[i];
+    // Precompute the twisted chord vector at each of the 17 levels once per wing.
     for (let l = 0; l <= TWIST_LEVELS; l++) {
-      const a = pitches[i] * TWIST(l / TWIST_LEVELS);
-      cosine[l] = Math.cos(a);
-      sine[l] = Math.sin(a);
+      const a = pitch * TWIST(l / TWIST_LEVELS), ca = Math.cos(a), sa = Math.sin(a);
+      Cxl[l] = Cx * ca + Kx * sa;
+      Cyl[l] = Cy * ca + Ky * sa;
+      Czl[l] = Cz * ca + Kz * sa;
     }
     const byWeight = lay.wings[i];
     const tones = lines ? LINE_TONES : DASH_TONES;
@@ -601,15 +612,15 @@ export function mountDragonfly(el, options = {}) {
     const scaleAlpha = lines ? lineAlpha : 1;
     for (let weight = 0; weight < byWeight.length; weight++) {
       const { pts, levels, runs } = byWeight[weight];
-      ctx.globalAlpha = facing[i] * tones[weight] * scaleAlpha * alpha;
+      ctx.globalAlpha = curFacing[i] * tones[weight] * scaleAlpha * alpha;
       ctx.lineWidth = wingWidth * o.weight * weights[weight];
       ctx.beginPath();
       for (let r = 0, p = 0; r < runs.length; r++) {
         for (let n = 0; n < runs[r]; n++, p++) {
-          const s = pts[2 * p], c = pts[2 * p + 1], ca = cosine[levels[p]], sa = sine[levels[p]];
-          const x = T[0] + Sx * s + (Cx * ca + Kx * sa) * c;
-          const y = T[1] + Sy * s + (Cy * ca + Ky * sa) * c;
-          const z = T[2] + Sz * s + (Cz * ca + Kz * sa) * c;
+          const s = pts[2 * p], c = pts[2 * p + 1], lv = levels[p];
+          const x = T0 + Sx * s + Cxl[lv] * c;
+          const y = T1 + Sy * s + Cyl[lv] * c;
+          const z = T2 + Sz * s + Czl[lv] * c;
           const k = (DISTANCE / (DISTANCE - z)) * scale;
           if (n) ctx.lineTo(ox + x * k, oy - y * k);
           else ctx.moveTo(ox + x * k, oy - y * k);
