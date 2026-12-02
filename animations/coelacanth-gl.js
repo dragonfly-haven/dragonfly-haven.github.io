@@ -38,7 +38,7 @@ uniform float u_ratio;     // device px per CSS px
 vec3 posed(vec4 p) {
   if (u_mode == 0) return u_T + p.xyz * u_M[int(p.w + 0.5)];
   if (u_mode == 2) {
-    vec3 q = vec3(p.x * u_grow, p.y * (0.45 + 0.55 * u_grow), p.z);
+    vec3 q = vec3(p.x * u_grow, p.y * (0.15 + 0.85 * u_grow), p.z);
     return u_T + q * u_M[int(p.w * u_grow + 0.5)];
   }
   float z = u_sway.w * u_sway.x * pow(p.z, 1.5) * sin(u_sway.y - u_sway.z * (p.x + 50.0));
@@ -89,7 +89,7 @@ void main() {
     ? (u_reach >= 1.0 ? 1.0 : smoothstep(u_reach, u_reach - 0.14, a_p0.z))
     : (u_mode == 0 ? (u_grow >= 1.0 ? 1.0 : smoothstep(u_reach, u_reach - 2.8, a_p0.w)) : 1.0);
   vec2 a = screen(posed(a_p0)) * u_ratio, b = screen(posed(a_p1)) * u_ratio;
-  float hw = abs(a_q.w) * 0.5 * u_ratio * (u_mode == 2 && a_q.w > 2.5 ? 0.45 + 0.55 * u_grow : 1.0);
+  float hw = abs(a_q.w) * 0.5 * u_ratio * (u_mode == 2 && a_q.w > 2.5 ? 0.15 + 0.85 * u_grow : 1.0);
   gl_Position = dash(a, b, hw, a_q.w < 0.0);
 }`;
 
@@ -333,27 +333,29 @@ export function createRenderer(canvas, ink) {
     const fin = scene.fins[pose.index];
     if (pose.grow <= 0) return;
     const fade = fin.mode === 0 ? smoother(Math.min(1, pose.grow / 0.22)) : 1;
+    const clearFade = smoother(Math.max(0, Math.min(1, (pose.grow - 0.12) / 0.45)));
+    const tone = fin.far ? 0.72 : 1;
     const { segment, fill } = programs;
-    if (fin.clear) {
+    if (fin.clear && clearFade > 0) {
       CLEAR();
       gl.useProgram(fill.program);
       shared(fill.uniform);
       posing(fill.uniform, fin, pose, 2);
-      gl.uniform1f(fill.uniform.u_alpha, fade);
+      gl.uniform1f(fill.uniform.u_alpha, clearFade);
       gl.bindVertexArray(fin.clear.fill.vao);
       gl.drawArrays(gl.TRIANGLES, 0, fin.clear.fill.count);
     }
     gl.useProgram(segment.program);
     shared(segment.uniform);
-    if (fin.clear) {
+    if (fin.clear && clearFade > 0) {
       posing(segment.uniform, fin, pose, 2);
-      gl.uniform1f(segment.uniform.u_alpha, fade);
+      gl.uniform1f(segment.uniform.u_alpha, clearFade);
       gl.bindVertexArray(fin.clear.segs.vao);
       gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, fin.clear.segs.count);
     }
     OVER();
     posing(segment.uniform, fin, pose);
-    gl.uniform1f(segment.uniform.u_alpha, fade);
+    gl.uniform1f(segment.uniform.u_alpha, fade * tone);
     gl.bindVertexArray(fin.dashes.vao);
     gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, fin.dashes.count);
     gl.uniform1f(segment.uniform.u_alpha, 1);
@@ -381,6 +383,7 @@ export function createRenderer(canvas, ink) {
         rise: instances(next.grains),
         fins: next.fins.map((f) => ({
           mode: f.mode,
+          far: !!f.far,
           dashes: instances(f.dashes),
           clear: f.clear && { segs: instances(f.clear.segs), fill: vertices(f.clear.fill) },
         })),

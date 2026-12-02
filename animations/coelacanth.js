@@ -97,7 +97,7 @@ const CHEEK = [
 // stands off the flank, `length` of the whole fin, `lobe` of the lobe and `r`
 // its radius at root and tip, `wide` how far the rays reach either side.
 const LOBED = {
-  pectoral: { at: [25.6, -4.6], angle: -0.58, out: 0.42, length: 19.5, lobe: 9.4, r: [2.3, 0.95], wide: [2.6, 4.1], rays: 36 },
+  pectoral: { at: [24.8, -6.2], angle: -0.78, out: 0.36, length: 17.8, lobe: 8.2, r: [2.1, 0.9], wide: [2.4, 3.7], rays: 34 },
   pelvic: { at: [46.8, -10.5], angle: -0.68, out: 0.34, length: 14.5, lobe: 6.6, r: [1.9, 0.85], wide: [2.2, 3.4], rays: 30 },
   dorsal: { at: [58.2, 'top'], angle: 0.62, out: 0, length: 14.2, lobe: 6.0, r: [2.0, 0.9], wide: [3.9, 2.5], rays: 30 },
   anal: { at: [59.8, 'bottom'], angle: -0.62, out: 0, length: 14.2, lobe: 6.0, r: [2.0, 0.9], wide: [2.5, 3.9], rays: 30 },
@@ -119,7 +119,7 @@ const FANS = {
 // out, then back and in, and feathering as they turn; the second dorsal and
 // anal fins swing from side to side together; the tail waves, slowest of all.
 // The tips trail their roots, so the fins bend as they beat.
-const PADDLE = { period: 2.6, swing: 0.42, spread: 0.2, feather: 0.55, lag: 1.1 };
+const PADDLE = { period: 2.6, swing: 0.28, spread: 0.16, feather: 0.32, lag: 0.85 };
 const SCULL = { period: 1.9, swing: 0.5, lag: 1.2 };
 const WAVE = { period: 3.2, amplitude: 2.4, wavelength: 34 };
 const LEVELS = 16; // steps from root to tip in which a fin's bend is worked out each frame
@@ -221,9 +221,9 @@ export function mountCoelacanth(el, options = {}) {
     // Gentle neutral-buoyancy drift once swimming, in CSS pixels.
     const shiftX = amount * 0.45 * lay.scale * Math.cos((TAU * t) / WAVE.period);
     const shiftY = amount * -0.95 * lay.scale * Math.sin((TAU * t) / PADDLE.period - 0.8);
-    // Start unfurling fins while the rear body is still gathering so there is no finless hover.
-    const grows = fins.map((_, i) => smooth(clamp((t - gathered + 0.72 - i * 0.045) / RISE.fins, 0, 1)));
-    const maskAlpha = t < gathered ? smooth(clamp((t - (gathered - 0.85)) / 0.85, 0, 1)) : 1;
+    // Unfurl fins head-to-tail with left/right pairs in sync as the body finishes gathering.
+    const grows = fins.map((fin) => smooth(clamp((t - gathered + 0.52 - fin.delay) / RISE.fins, 0, 1)));
+    const maskAlpha = 1;
     const poses = fins.map((fin) => fin.pose(t, G, amount));
     if (surface.gpu) {
       const frame = {
@@ -253,16 +253,12 @@ export function mountCoelacanth(el, options = {}) {
     ctx.strokeStyle = ctx.fillStyle = INK;
     ctx.lineCap = 'butt';
     ctx.lineJoin = 'round';
-    // The fins on the far side, then the body over them, hiding what it covers.
+    // The fins on the far side, then the body mask hiding what the body covers, then the body.
     fins.forEach((fin, i) => fin.far && drawFin(ctx, lay, fin, lay.fins[i], poses[i], grows[i]));
-    if (maskAlpha > 0) {
-      ctx.setTransform(1, 0, 0, 1, dx, dy);
-      ctx.globalCompositeOperation = 'destination-out';
-      ctx.globalAlpha = maskAlpha;
-      ctx.drawImage(lay.mask, 0, 0, canvas.width, canvas.height);
-      ctx.globalCompositeOperation = 'source-over';
-      ctx.globalAlpha = 1;
-    }
+    ctx.setTransform(1, 0, 0, 1, dx, dy);
+    ctx.globalCompositeOperation = 'destination-out';
+    ctx.drawImage(lay.mask, 0, 0, canvas.width, canvas.height);
+    ctx.globalCompositeOperation = 'source-over';
     if (t < gathered) {
       ctx.setTransform(kx, 0, 0, ky, dx, dy);
       drawRise(ctx, lay, t, o.weight);
@@ -675,19 +671,21 @@ function spotAt(spots, body, a, q, L) {
 
 function makeFins(body, o) {
   const fins = [];
-  const paddle = (name, far, phase) => fins.push(lobedFin(body, LOBED[name], far, phase, PADDLE));
+  const add = (fin, delay) => fins.push({ ...fin, delay });
+  const paddle = (name, far, phase, delay) => add(lobedFin(body, LOBED[name], far, phase, PADDLE), delay);
   // The diagonal gait: the near pectoral with the far pelvic, the far pectoral with the near pelvic.
-  paddle('pectoral', true, 0.5);
-  paddle('pelvic', true, 0);
-  fins.push(fanFin(body, FANS.spines, 0.1));
-  fins.push(fanFin(body, FANS.upper, 0));
-  fins.push(fanFin(body, FANS.lower, 0));
-  fins.push(fanFin(body, FANS.tassel, 0));
-  fins.push(fanFin(body, FANS.tassel2, 0));
-  fins.push(lobedFin(body, LOBED.dorsal, false, 0, SCULL));
-  fins.push(lobedFin(body, LOBED.anal, false, 0, SCULL));
-  paddle('pelvic', false, 0.5);
-  paddle('pectoral', false, 0);
+  // Pairs share the same unfurl delay so they emerge together head-to-tail during the rise.
+  paddle('pectoral', true, 0.5, 0.06);
+  paddle('pelvic', true, 0, 0.18);
+  add(fanFin(body, FANS.spines, 0.1), 0.0);
+  add(fanFin(body, FANS.upper, 0), 0.38);
+  add(fanFin(body, FANS.lower, 0), 0.38);
+  add(fanFin(body, FANS.tassel, 0), 0.48);
+  add(fanFin(body, FANS.tassel2, 0), 0.48);
+  add(lobedFin(body, LOBED.dorsal, false, 0, SCULL), 0.28);
+  add(lobedFin(body, LOBED.anal, false, 0, SCULL), 0.28);
+  paddle('pelvic', false, 0.5, 0.18);
+  paddle('pectoral', false, 0, 0.06);
   return fins;
 }
 
@@ -965,7 +963,7 @@ function packFin(fin, dashes, width, scale) {
     for (const i of triangulate(ring)) fill.push(ring[i][0], ring[i][1], 0, ring[i][2]);
     clear = { segs: Float32Array.from(segs), fill: Float32Array.from(fill) };
   }
-  return { mode: 0, dashes: Float32Array.from(out), clear };
+  return { mode: 0, far: fin.far, dashes: Float32Array.from(out), clear };
 }
 
 // Cuts a simple polygon of [x, y, …] points into triangles by clipping its
@@ -1044,7 +1042,9 @@ function drawFin(ctx, lay, fin, dashes, pose, grow = 1) {
   const { M, T } = pose;
   const reach = grow * (LEVELS + 0.5);
   const fade = smooth(clamp(grow / 0.22, 0, 1));
-  const gc = 0.45 + 0.55 * grow;
+  const clearFade = smooth(clamp((grow - 0.12) / 0.45, 0, 1));
+  const tone = fin.far ? 0.72 : 1;
+  const gc = 0.15 + 0.85 * grow;
   const place = (s, c, n, l, out) => {
     const m = M[l];
     return toScreen([T[0] + m[0] * s + m[1] * c + m[2] * n, T[1] + m[3] * s + m[4] * c + m[5] * n, T[2] + m[6] * s + m[7] * c + m[8] * n], out);
@@ -1053,7 +1053,7 @@ function drawFin(ctx, lay, fin, dashes, pose, grow = 1) {
     const ss = s * grow, cc = c * gc, m = M[Math.round(l * grow)];
     return toScreen([T[0] + m[0] * ss + m[1] * cc, T[1] + m[3] * ss + m[4] * cc, T[2] + m[6] * ss + m[7] * cc], out);
   };
-  if (fin.clear) {
+  if (fin.clear && clearFade > 0) {
     // Clears the body behind the grown portion of the fin, with a hair of margin.
     const outline = new Path2D();
     dashes.outline.forEach(([s, c, l], i) => {
@@ -1066,7 +1066,7 @@ function drawFin(ctx, lay, fin, dashes, pose, grow = 1) {
     placeClear(p[0], 0, p[2], A);
     placeClear(q[0], 0, q[2], B);
     ctx.globalCompositeOperation = 'destination-out';
-    ctx.globalAlpha = fade;
+    ctx.globalAlpha = clearFade;
     ctx.fill(outline);
     ctx.lineWidth = width * 2.2;
     ctx.stroke(outline);
@@ -1078,7 +1078,7 @@ function drawFin(ctx, lay, fin, dashes, pose, grow = 1) {
     ctx.globalCompositeOperation = 'source-over';
   }
   const strokeBand = (arr, w, lo, hi, alpha) => {
-    ctx.globalAlpha = alpha;
+    ctx.globalAlpha = alpha * tone;
     ctx.lineWidth = width * w;
     ctx.beginPath();
     for (let i = 0; i < arr.length; i += 6) {
@@ -1104,7 +1104,7 @@ function drawFin(ctx, lay, fin, dashes, pose, grow = 1) {
   // The lobe, leaving out its far side.
   const arr = dashes.lobe;
   const strokeLobe = (lo, hi, alpha) => {
-    ctx.globalAlpha = alpha;
+    ctx.globalAlpha = alpha * tone;
     ctx.lineWidth = width;
     ctx.beginPath();
     for (let i = 0; i < arr.length; i += 10) {
