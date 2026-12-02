@@ -22,13 +22,13 @@ import { random, noise3, curl, clamp, smooth, reducedMotion, triangleSize, mount
 import { parseSketch } from './svg.js';
 import { createRenderer } from './sketch-gl.js';
 
-// Dark yellows: the heaviest lines first, the palest dust last.
-export const YELLOW = ['#574800', '#6a5800', '#7d6700', '#907700', '#a38700', '#b69700', '#c9a702', '#dcb812'];
+// Warm bronze-ochre to pale gold: the heaviest lines first, the palest dust last.
+export const YELLOW = ['#543f06', '#674e08', '#7b5e0a', '#8f6e0d', '#a37f10', '#b79114', '#caa418', '#dcb822'];
 
 // How everything moves. Lengths are in stage units; a drawing is 200 units across.
 const MOTION = {
   sweep: 0.36, // share of the time between changes that one takes to sweep across a drawing
-  rest: 0.8, // share of that sweep each part of a drawing rests; under 1, the next change sets off before the last has landed
+  rest: 1.12, // share of that sweep each part of a drawing rests; just above 1 so every drawing briefly completes intact
   ramp: 0.34, // share of each flight spent speeding up, and again slowing down; dashes cruise in between
   swirl: 3.6, // units of swirl in mid flight
   twist: 0.22, // radians a drawing spirals about the centre in mid change, each way in turn
@@ -55,7 +55,7 @@ const DEFAULTS = {
   onStage: null, // called with (index, title) as each drawing is at its fullest
   loop: false, // true starts again after the last drawing; otherwise it holds the last one until clicked
   dusk: 0, // with loop, extra seconds the dashes rest as drifting dust after the last drawing; null skips the dust
-  zoom: 1.2, // how much the last drawing grows once it has formed, when the drawings don't loop
+  zoom: 1.14, // how much the last drawing grows once it has formed, when the drawings don't loop
 };
 
 const STRIDE = 20; // floats per dash in a planned change, see sketch-gl.js
@@ -133,12 +133,12 @@ export function mountEvolution(el, options = {}) {
   // How much everything is enlarged about the centre, easing between two sizes.
   let zoom = { from: 1, to: 1, at: 0, for: 1 };
   let ended = false, frozen = false; // the last drawing has settled; and nothing has moved since
-  const bleed = ending ? Math.max(0, (o.zoom - 1) / 2) : 0; // room around the stage for the last drawing to grow into
+  const bleed = ending ? Math.max(0, (o.zoom - 1) / 2 + 0.02) : 0; // room around the stage for the last drawing to grow into
 
   // With the GPU, its context and shaders are set up over the first frames
   // (see setup), so mounting costs the page almost nothing.
   let gpu = null, gpuAge = 0, wantGpu = !flat && o.gpu !== false;
-  let surface = mountCanvas(el, build, wantGpu ? { context: 'webgl2', attributes: { antialias: true, premultipliedAlpha: true }, defer: true, bleed } : { bleed });
+  let surface = mountCanvas(el, build, wantGpu ? { context: 'webgl2', attributes: { antialias: false, premultipliedAlpha: true, failIfMajorPerformanceCaveat: true }, defer: true, bleed } : { bleed });
   const loop = o.still == null ? animate(el, tick) : null;
   // The animation sets off once its first drawing is in and the rest arrive
   // as it plays; `loaded` settles once all of them are in.
@@ -317,10 +317,10 @@ export function mountEvolution(el, options = {}) {
   const pause = (s) => MOTION.rest * width() + rest(s);
 
   // Sets when each dash of a layout will set off in the change that leaves
-  // it towards stop `s`: when that change's sweep reaches it, from a side that
-  // turns with every drawing. Dust sets off at random.
+  // it towards stop `s`: when that change's sweep reaches it, drifting along
+  // a calm prevailing breeze that shifts gently with every drawing. Dust sets off at random.
   function sweep(l, s, rnd) {
-    const W = width(), dir = s * 2.39996 + 0.7, dx = Math.cos(dir), dy = Math.sin(dir);
+    const W = width(), dir = -0.18 + Math.sin(s * 1.7 + 0.4) * 0.55, dx = Math.cos(dir), dy = Math.sin(dir);
     let lo = Infinity, hi = -Infinity;
     for (let i = 0; i < N; i++) {
       if (l.w[i]) continue;
@@ -430,14 +430,15 @@ export function mountEvolution(el, options = {}) {
       return;
     }
     // sampling runs lighter while a change plays, unless that change waits on it
-    if (queue.length || sampler) prepare(phase === 'run' && sampled(following(target)) ? 4 : 8);
+    const startup = !moves.length;
+    if (queue.length || sampler) prepare(phase === 'run' && sampled(following(target)) ? 4 : startup ? 12 : 8);
     if (phase === 'wait') {
       if (!capacity()) return render && draw();
       start();
     }
     if (phase === 'plan') {
       // A change started out of turn (the first one, or a jump) is planned a slice per frame too.
-      if (job) ready = work(8);
+      if (job) ready = work(startup ? 12 : 8);
       if (!ready) return render && draw();
       // a last drawing that had already settled, drawn again after a resize, is there at once
       startMove(ready, ended && following(ready.stage) == null ? clock - 1000 : clock);
@@ -535,7 +536,7 @@ export function mountEvolution(el, options = {}) {
     return queue.length || sampler ? 0 : known;
   }
 
-  // The first move: from scattered, invisible dust into the first drawing.
+  // The first move: from visible ambient golden dust into the first drawing.
   function start() {
     most = capacity();
     // a drawing half laid for the old cap is laid again for this one
@@ -547,16 +548,19 @@ export function mountEvolution(el, options = {}) {
     N = most + dust;
     seeds = Float32Array.from({ length: N }, () => rand());
     cur = layout(N);
+    const ambient = Math.round(N * 0.22);
     for (let i = 0; i < N; i++) {
       const [x, y] = galaxy(rand);
       cur.x[i] = Math.hypot(x, y) * 1.15;
       cur.y[i] = Math.atan2(y, x);
       cur.z[i] = 0.6;
       cur.w[i] = 1;
-      cur.c[i] = 6;
-      cur.d[i] = width() * rand();
+      cur.s[i] = i < ambient ? 0.38 + rand() * 0.36 : 0;
+      cur.c[i] = 5 + Math.floor(rand() * 3);
+      cur.d[i] = width() * 0.35 * rand();
     }
     ready = null;
+    cpu.ready = false;
     if (calm) return startMove({ stage: target }, clock);
     job = planning(target);
     phase = 'plan';
@@ -582,6 +586,7 @@ export function mountEvolution(el, options = {}) {
       u_swirl: MOTION.swirl * m.swirl,
       u_twist: m.twist,
     }));
+    const zw = Math.sqrt(z);
     if (gpu) {
       gpu.draw(view, {
         u_clock: clock,
@@ -596,9 +601,10 @@ export function mountEvolution(el, options = {}) {
         u_grain: MOTION.grain,
         u_centre: [cx, cy],
         u_view: [view.width, view.height],
+        u_ratio: view.ratio,
         u_scale: frame.unit * z,
-        u_length: frame.dash / 2,
-        u_width: frame.width / 2,
+        u_length: (frame.dash / 2) * z,
+        u_width: (frame.width / 2) * zw,
       }, batches, clip);
       return;
     }
@@ -606,16 +612,44 @@ export function mountEvolution(el, options = {}) {
   }
 
   // The same flight as the GPU's, worked out here when WebGL2 isn't available.
-  const cpu = { x: null, y: null, a: null, s: null, z: null, c: null, px: null, py: null };
+  const cpu = { x: null, y: null, a: null, s: null, z: null, c: null, px: null, py: null, mode: null, ready: false };
   function drawMoving(batches, zoomed, clip, alive) {
     const { ctx, width: w, height: h } = surface.view;
     ctx.clearRect(0, 0, w, h);
-    if (!N || !moves.length) return;
-    if (!cpu.x || cpu.x.length !== N) for (const key in cpu) cpu[key] = key === 'c' ? new Uint8Array(N) : new Float32Array(N);
+    if (!N) return;
+    if (!cpu.x || cpu.x.length !== N) {
+      for (const key of ['x', 'y', 'a', 's', 'z', 'px', 'py']) cpu[key] = new Float32Array(N);
+      cpu.c = new Uint8Array(N);
+      cpu.mode = new Uint8Array(N);
+      cpu.ready = false;
+    }
     const unit = frame.unit * zoomed, cx = w / 2, cy = h / 2;
+    if (!moves.length) {
+      if (!cur) return;
+      cpu.s.fill(0);
+      for (let i = 0; i < N; i++) {
+        if (cur.s[i] <= 0) continue;
+        const th = cur.y[i] + MOTION.spin * clock;
+        const x = Math.cos(th) * cur.x[i], y = Math.sin(th) * cur.x[i];
+        cpu.x[i] = cx + x * unit;
+        cpu.y[i] = cy + y * unit;
+        cpu.a[i] = th + Math.PI / 2;
+        cpu.s[i] = cur.s[i];
+        cpu.z[i] = cur.z[i];
+        cpu.c[i] = cur.c[i];
+        cpu.mode[i] = 1;
+      }
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(...clip);
+      ctx.clip();
+      drawDashes(ctx, N, cpu, frame.dash * zoomed, frame.width * Math.sqrt(zoomed));
+      ctx.restore();
+      return;
+    }
     cpu.s.fill(0);
-    batches.forEach(({ u_time: local, u_retired: retired, u_swirl: swirl, u_twist: twist }, k) => {
-      const data = moves[k].data;
+    batches.forEach(({ u_time: local, u_retired: retired, u_swirl: swirl, u_twist: twist }, batch) => {
+      const data = moves[batch].data;
       for (let i = 0; i < N; i++) {
         const d = i * STRIDE;
         if (local < data[d + 18] || (retired && local >= data[d + 17])) continue;
@@ -629,9 +663,9 @@ export function mountEvolution(el, options = {}) {
         x += c2[0] * amp;
         y += c2[1] * amp;
         // each grain drifts its own slow loop, a little upwards, like dust in a sunbeam
-        const seed = data[d + 14], k = (seed * 91.7) % 1, turn = seed * Math.PI * 14 + clock * (0.25 + 0.35 * k), m2 = mid * mid;
-        x += Math.cos(turn) * MOTION.scatter * (0.35 + 0.65 * k) * m2;
-        y += (Math.sin(turn) * MOTION.scatter * (0.35 + 0.65 * k) - MOTION.lift * (0.4 + ((seed * 53.3) % 1))) * m2;
+        const seed = data[d + 14], kk = (seed * 91.7) % 1, turn = seed * Math.PI * 14 + clock * (0.25 + 0.35 * kk), m2 = mid * mid;
+        x += Math.cos(turn) * MOTION.scatter * (0.35 + 0.65 * kk) * m2;
+        y += (Math.sin(turn) * MOTION.scatter * (0.35 + 0.65 * kk) - MOTION.lift * (0.4 + ((seed * 53.3) % 1))) * m2;
         // a slow ripple runs through every drawing, so even a finished one never stands still
         const wx = Math.sin(y * 0.11 + clock * 1.3) * MOTION.ripple * alive, wy = Math.sin(x * 0.13 - clock * 1.1) * MOTION.ripple * alive;
         x += wx;
@@ -640,22 +674,31 @@ export function mountEvolution(el, options = {}) {
         const rx = x * Math.cos(a) - y * Math.sin(a);
         y = cy + (x * Math.sin(a) + y * Math.cos(a)) * unit;
         x = cx + rx * unit;
-        const dust = (u < 0.5 ? data[d + 3] : data[d + 7]) > 0.5;
-        const rest = dust ? Math.atan2(y - cy, x - cx) + Math.PI / 2 : data[d + 12] + halfTurn(data[d + 13] - data[d + 12]) * e;
-        const vx = x - cpu.px[i], vy = y - cpu.py[i];
-        cpu.a[i] = vx * vx + vy * vy > 0.04 ? cpu.a[i] + halfTurn(Math.atan2(vy, vx) - cpu.a[i]) * 0.3 : cpu.a[i] + halfTurn(rest - cpu.a[i]) * 0.1;
+        const isDust = (u < 0.5 ? data[d + 3] : data[d + 7]) > 0.5;
+        const rest = isDust ? Math.atan2(y - cy, x - cx) + Math.PI / 2 : data[d + 12] + halfTurn(data[d + 13] - data[d + 12]) * e;
+        if (!cpu.ready) {
+          cpu.a[i] = rest;
+        } else {
+          const vx = x - cpu.px[i], vy = y - cpu.py[i];
+          cpu.a[i] = vx * vx + vy * vy > 0.04 ? cpu.a[i] + halfTurn(Math.atan2(vy, vx) - cpu.a[i]) * 0.3 : cpu.a[i] + halfTurn(rest - cpu.a[i]) * 0.1;
+        }
         cpu.px[i] = cpu.x[i] = x;
         cpu.py[i] = cpu.y[i] = y;
-        cpu.s[i] = (data[d + 8] + (data[d + 9] - data[d + 8]) * e) * (1 + (MOTION.grain - 1) * clamp(mid / 0.6, 0, 1)); // a grain in flight
-        cpu.z[i] = data[d + 2] + (data[d + 6] - data[d + 2]) * e;
+        const flying = smooth(clamp(mid / 0.6, 0, 1));
+        const twinkle = 0.65 + 0.35 * Math.sin(clock * (1.3 + seed * 1.7) + seed * Math.PI * 2);
+        const glint = Math.max(0, Math.sin(clock * (0.9 + ((seed * 17) % 1) * 1.3) + seed * 63)) ** 24 * flying;
+        cpu.s[i] = (data[d + 8] + (data[d + 9] - data[d + 8]) * e) * (isDust ? twinkle : 1) * (1 + (MOTION.grain - 1) * flying) * (1 + 1.45 * glint);
+        cpu.z[i] = (data[d + 2] + (data[d + 6] - data[d + 2]) * e) * (1 + 0.8 * glint);
         cpu.c[i] = u < 0.5 ? data[d + 10] : data[d + 11];
+        cpu.mode[i] = glint > 0.25 ? 2 : isDust || flying > 0.35 ? 1 : 0;
       }
     });
+    cpu.ready = true;
     ctx.save();
     ctx.beginPath();
     ctx.rect(...clip);
     ctx.clip();
-    drawDashes(ctx, N, cpu, frame.dash, frame.width);
+    drawDashes(ctx, N, cpu, frame.dash * zoomed, frame.width * Math.sqrt(zoomed));
     ctx.restore();
   }
 
@@ -679,7 +722,7 @@ export function mountEvolution(el, options = {}) {
         a: p.a, z: p.z, c: p.c, s: p.s,
       };
       ctx.globalAlpha = alpha;
-      drawDashes(ctx, p.n, still, frame.dash, frame.width);
+      drawDashes(ctx, p.n, still, frame.dash * zoomed, frame.width * Math.sqrt(zoomed));
     }
     ctx.restore();
     ctx.globalAlpha = 1;
@@ -788,22 +831,39 @@ function* lay(sketch, scale, step, rnd) {
 // Fills dashes (centre x/y, angle a, length factor s, thickness z, colour c) in one path per colour.
 function drawDashes(ctx, n, d, length, width) {
   const L = length / 2, W = width / 2;
-  for (let k = 0; k < YELLOW.length; k++) {
-    ctx.beginPath();
-    for (let i = 0; i < n; i++) {
-      if (d.c[i] !== k || d.s[i] < 0.02) continue;
-      const ux = Math.cos(d.a[i]) * L * d.s[i], uy = Math.sin(d.a[i]) * L * d.s[i];
-      const vx = -Math.sin(d.a[i]) * W * d.z[i], vy = Math.cos(d.a[i]) * W * d.z[i];
-      const px = d.x[i], py = d.y[i];
-      ctx.moveTo(px - ux - vx, py - uy - vy);
-      ctx.lineTo(px + ux - vx, py + uy - vy);
-      ctx.lineTo(px + ux + vx, py + uy + vy);
-      ctx.lineTo(px - ux + vx, py - uy + vy);
-      ctx.closePath();
+  const quad = (i) => {
+    const ux = Math.cos(d.a[i]) * L * d.s[i], uy = Math.sin(d.a[i]) * L * d.s[i];
+    const vx = -Math.sin(d.a[i]) * W * d.z[i], vy = Math.cos(d.a[i]) * W * d.z[i];
+    const px = d.x[i], py = d.y[i];
+    ctx.moveTo(px - ux - vx, py - uy - vy);
+    ctx.lineTo(px + ux - vx, py + uy - vy);
+    ctx.lineTo(px + ux + vx, py + uy + vy);
+    ctx.lineTo(px - ux + vx, py - uy + vy);
+    ctx.closePath();
+  };
+  const baseAlpha = ctx.globalAlpha;
+  const pass = (mode, alpha) => {
+    ctx.globalAlpha = baseAlpha * alpha;
+    for (let k = 0; k < YELLOW.length; k++) {
+      ctx.beginPath();
+      for (let i = 0; i < n; i++) {
+        if (d.c[i] !== k || d.s[i] < 0.02 || (d.mode && d.mode[i] !== mode)) continue;
+        quad(i);
+      }
+      ctx.fillStyle = YELLOW[k];
+      ctx.fill();
     }
-    ctx.fillStyle = YELLOW[k];
+  };
+  pass(0, 1);
+  if (d.mode) {
+    pass(1, 0.62);
+    ctx.globalAlpha = baseAlpha * 0.9;
+    ctx.beginPath();
+    for (let i = 0; i < n; i++) if (d.mode[i] === 2 && d.s[i] >= 0.02) quad(i);
+    ctx.fillStyle = '#d18f05';
     ctx.fill();
   }
+  ctx.globalAlpha = baseAlpha;
 }
 
 // A dash looks the same turned half way round, so angles only matter modulo pi.

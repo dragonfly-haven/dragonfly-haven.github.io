@@ -31,7 +31,7 @@ const HALF = unit([LIGHT[0], LIGHT[1], LIGHT[2] + 1]);
 // downstroke and turns its leading edge up to slice back on the upstroke,
 // turning just before each reversal and more towards its tip. Dragonflies beat
 // 30 to 40 times a second; this is slowed so that the eye can follow it.
-const BEAT = 8; // beats a second
+const BEAT = 6.2; // beats a second
 const AMPLITUDE = [0.56, 0.6]; // radians either side of the middle of the stroke, hind and fore
 const MIDDLE = 0.08; // the middle of the stroke, and the wings at rest, above flat
 const LEAD = 0.5; // how far the hindwings lead the forewings, as a share of a beat
@@ -44,6 +44,7 @@ const TWIST_LEVELS = 64; // steps from root to tip in which the twist is worked 
 // Wing dashes come in three weights: the leading edge and pterostigma, the
 // veins and trailing edge, and the cells between them.
 const WEIGHTS = [1.45, 1, 0.75];
+const DASH_TONES = [1, 0.92, 0.66];
 // So that a wing always shows its veins and lace, it is drawn with as many
 // dashes across a forewing as FINE, finer than the body's dashes if need be,
 // but none shorter than MIN_DASH device pixels. Where its dashes would be
@@ -52,7 +53,7 @@ const WEIGHTS = [1.45, 1, 0.75];
 // fine unbroken lines instead, with the veins a little and the lace well
 // lighter than the outline (LINE_TONES), the way light shows through a wing.
 const FINE = 7, MIN_DASH = 2.4, LINE_DASH = 3.2;
-const LINE_WEIGHTS = [1.15, 0.9, 0.75], LINE_TONES = [1, 0.9, 0.6];
+const LINE_WEIGHTS = [1.15, 0.88, 0.72], LINE_TONES = [1, 0.85, 0.52];
 
 // ---------------------------------------------------------------------------
 // The model. Units: about 100 from head to tail. +y points to the head, +x to
@@ -78,7 +79,7 @@ const FORM = {
 };
 
 const SEGMENTS = [2.4, 6.0, 8.6, 8.4, 8.4, 8.2, 7.8, 6.6, 5.0, 3.4]; // abdomen, S1 to S10
-const GIRTH = [3.0, 3.25, 1.95, 1.8, 1.85, 1.9, 2.0, 2.1, 2.0, 1.7]; // radius at each segment's middle
+const GIRTH = [3.0, 3.25, 1.95, 1.8, 1.85, 1.9, 1.95, 2.0, 1.85, 1.5]; // radius at each segment's middle
 
 // The dragonfly of a given form: its body parts, its thin parts and its wings.
 function model(f) {
@@ -114,20 +115,20 @@ function model(f) {
   // first axis; `layer` orders parts from the back, and a part hides whatever
   // of the parts behind it lies inside it.
   const e = f.eyes;
-  const eye = (x) => ellipsoid([x * (2.9 + f.eyeGap), 14.4, 2.3], [[x * 4.6 * e, 0, 0], [0, 5.4 * e, 0.8 * e], [0, -0.9 * e, 5.1 * e]]);
-  // Pale lines left in the hatching: where the abdomen's segments meet, and
-  // the two sutures that run down the thorax's flank.
-  const joint = (p) => joints.some((j) => Math.abs(-4.5 - p[1] - j) < 0.12);
-  const suture = (p) => Math.abs(p[0]) > 1.4 && [-1.7, 1.5].some((k) => Math.abs(0.891 * (p[1] - 1.4) + 0.453 * (p[2] - 0.4) - k) < 0.2);
+  const eye = (x) => ellipsoid([x * (3.1 + f.eyeGap), 13.0, 2.2], [[x * 5.0 * e, -0.6 * e, 0], [0.4 * x * e, 4.4 * e, 0.7 * e], [0, -0.7 * e, 4.7 * e]]);
+  // Pale lines left in the hatching: subtle curved tergite creases on the abdomen,
+  // and the two pleural sutures restricted to the thorax's flanks.
+  const joint = (p) => joints.some((j) => Math.abs(-4.5 - p[1] - j - 0.08 * Math.max(0, p[2])) < 0.085);
+  const suture = (p) => p[2] < 2.8 && Math.abs(p[0]) > 2.6 && [-1.7, 1.5].some((k) => Math.abs(0.891 * (p[1] - 1.4) + 0.453 * (p[2] - 0.4) - k) < 0.2);
   const parts = [
     { layer: 0, surface: tube(spine, girth, 1.08 / f.flat), skip: joint },
     { layer: 0, surface: ellipsoid([0, -4.5 - 7.1 * f.tail, -2.6], [[0, 2.4, 0], [1.1, 0, 0], [0, 0, 1.3]]) }, // genital lobe under S2
     // The thorax leans back: legs at the front of its underside, wings on top behind.
     { layer: 2, surface: ellipsoid([0, 1.4, 0.4], [[0, 7.0, 0], [5.7, 0, 0], [0, -3.2, 6.3]]), skip: suture },
-    { layer: 2, surface: ellipsoid([0, 9.4, 0.3], [[0, 1.9, 0], [2.8, 0, 0], [0, 0, 2.4]]) }, // prothorax
-    { layer: 3, surface: ellipsoid([0, 18.7, -0.5], [[0, 2.2, 0], [3.7, 0, 0], [0, 0.4, 3.3]]) }, // face
-    { layer: 3, surface: ellipsoid([0, 19.3, -3.6], [[0, 1.2, 0], [2.4, 0, 0], [0, 0, 1.2]]) }, // upper lip
-    { layer: 3, surface: ellipsoid([0, 16.6, -4.3], [[0, 2.0, 0], [2.5, 0, 0], [0, 0, 1.3]]) }, // mouthparts
+    { layer: 2, surface: ellipsoid([0, 8.6, 0.6], [[0, 2.1, 0], [3.1, 0, 0], [0, 0, 2.6]]) }, // prothorax
+    { layer: 3, surface: ellipsoid([0, 16.4, -0.4], [[0, 2.0, 0], [3.8, 0, 0], [0, 0.4, 3.2]]) }, // face
+    { layer: 3, surface: ellipsoid([0, 17.0, -3.4], [[0, 1.2, 0], [2.4, 0, 0], [0, 0, 1.2]]) }, // upper lip
+    { layer: 3, surface: ellipsoid([0, 14.5, -4.1], [[0, 1.9, 0], [2.5, 0, 0], [0, 0, 1.3]]) }, // mouthparts
     { layer: 4, surface: eye(-1) },
     { layer: 4, surface: eye(1) },
   ];
@@ -174,28 +175,28 @@ function limbs(end) {
       out.push({ pts: pts.slice(1, 3), rows: 1, spines: true }); // shin
       out.push({ pts: pts.slice(2), rows: 1 }); // foot
     }
-    out.push({ pts: [[x * 0.9, 19.2, 1.6], [x * 1.3, 20.6, 3.0], [x * 1.6, 21.6, 3.6]], rows: 1 }); // antenna
+    out.push({ pts: [[x * 0.9, 16.9, 1.5], [x * 1.3, 18.1, 2.8], [x * 1.6, 18.9, 3.3]], rows: 1 }); // antenna
   }
-  for (const x of [-1, 1]) out.push({ pts: [[x * 0.4, end[1] + 0.6, end[2] + 0.5], [x * 0.9, end[1] - 2.6, end[2] + 0.7], [x * 1.1, end[1] - 5.6, end[2] + 0.4]], rows: 2 }); // upper claspers
-  out.push({ pts: [[0, end[1] + 0.4, end[2] - 0.6], [0, end[1] - 2.2, end[2] - 0.9], [0, end[1] - 3.6, end[2] - 0.4]], rows: 1 }); // lower clasper
+  for (const x of [-1, 1]) out.push({ pts: [[x * 0.45, end[1] + 0.5, end[2] + 0.45], [x * 0.92, end[1] - 1.8, end[2] + 0.6], [x * 0.58, end[1] - 4.1, end[2] + 0.35]], rows: 2 }); // upper claspers (cerci)
+  out.push({ pts: [[0, end[1] + 0.4, end[2] - 0.45], [0, end[1] - 1.4, end[2] - 0.65], [0, end[1] - 2.3, end[2] - 0.3]], rows: 1 }); // lower clasper (epiproct)
   return out;
 }
 
 // Wings, in fractions of their length (s, root to tip) and chord (c, from the
 // leading edge back). Veins of rank 0 show first; higher ranks only once the
 // wing is wide enough in dashes to hold them.
-const RADIUS = [[0, 0.2], [0.08, 0.1], [0.25, 0.075], [0.47, 0.085], [0.7, 0.08], [0.8, 0.085], [0.9, 0.11], [0.96, 0.16], [0.99, 0.22]];
-const SECTOR = [[0.02, 0.27], [0.12, 0.2], [0.3, 0.19], [0.5, 0.2], [0.7, 0.23], [0.85, 0.27], [0.95, 0.31], [0.995, 0.34]];
+const RADIUS = [[0, 0.2], [0.08, 0.1], [0.25, 0.075], [0.47, 0.095], [0.7, 0.08], [0.8, 0.085], [0.9, 0.11], [0.96, 0.17], [0.99, 0.24]];
+const SECTOR = [[0.02, 0.27], [0.12, 0.2], [0.3, 0.19], [0.5, 0.2], [0.7, 0.23], [0.85, 0.27], [0.95, 0.32], [0.995, 0.36]];
 const R45 = [[0.22, 0.2], [0.36, 0.3], [0.5, 0.42], [0.62, 0.6], [0.72, 0.8], [0.77, 0.98]];
 const IR2 = [[0.36, 0.21], [0.52, 0.29], [0.66, 0.38], [0.78, 0.5], [0.88, 0.64], [0.93, 0.74]];
 
 const FOREWING = {
   root: [2.3, 0.9, 6.0], length: 65, chord: 13,
-  lead: [[0, 0.16], [0.03, 0.07], [0.1, 0.015], [0.25, 0], [0.47, 0.012], [0.65, 0.006], [0.82, 0.012], [0.91, 0.032], [0.965, 0.08], [0.993, 0.16], [1, 0.25]],
-  trail: [[1, 0.25], [0.994, 0.36], [0.97, 0.5], [0.92, 0.64], [0.84, 0.77], [0.72, 0.88], [0.56, 0.96], [0.4, 0.99], [0.26, 0.94], [0.15, 0.8], [0.08, 0.6], [0.035, 0.42], [0, 0.3]],
+  lead: [[0, 0.16], [0.03, 0.07], [0.1, 0.015], [0.25, 0], [0.44, 0.008], [0.47, 0.036], [0.51, 0.015], [0.66, 0.006], [0.82, 0.012], [0.91, 0.036], [0.965, 0.095], [0.992, 0.18], [1, 0.28]],
+  trail: [[1, 0.28], [0.992, 0.4], [0.965, 0.55], [0.91, 0.69], [0.83, 0.8], [0.71, 0.9], [0.56, 0.97], [0.4, 0.99], [0.26, 0.94], [0.15, 0.8], [0.08, 0.6], [0.035, 0.42], [0, 0.3]],
   veins: [
     { rank: 0, pts: SECTOR },
-    { rank: 0, pts: [[0.47, 0.012], [0.47, 0.2]] }, // nodus
+    { rank: 0, pts: [[0.47, 0.036], [0.485, 0.2]] }, // nodus
     { rank: 1, pts: RADIUS },
     { rank: 1, pts: R45 },
     { rank: 1, pts: [[0.03, 0.36], [0.12, 0.4], [0.22, 0.5], [0.32, 0.66], [0.4, 0.9], [0.42, 1.02]] }, // media
@@ -208,17 +209,17 @@ const FOREWING = {
 
 const HINDWING = {
   root: [2.3, -4.1, 5.6], length: 63, chord: 12.6,
-  lead: [[0, 0.14], [0.03, 0.06], [0.1, 0.012], [0.25, 0], [0.45, 0.012], [0.65, 0.006], [0.82, 0.012], [0.91, 0.032], [0.965, 0.08], [0.993, 0.16], [1, 0.25]],
-  trail: [[1, 0.25], [0.994, 0.36], [0.97, 0.49], [0.92, 0.62], [0.84, 0.73], [0.72, 0.83], [0.58, 0.9], [0.46, 0.95], [0.36, 1.03], [0.26, 1.16], [0.17, 1.28], [0.1, 1.33], [0.05, 1.26], [0.02, 1.0], [0, 0.5]],
+  lead: [[0, 0.14], [0.03, 0.06], [0.1, 0.012], [0.25, 0], [0.42, 0.008], [0.45, 0.035], [0.49, 0.014], [0.65, 0.006], [0.82, 0.012], [0.91, 0.036], [0.965, 0.095], [0.992, 0.18], [1, 0.28]],
+  trail: [[1, 0.28], [0.992, 0.4], [0.965, 0.54], [0.91, 0.67], [0.83, 0.77], [0.71, 0.86], [0.57, 0.92], [0.45, 0.97], [0.35, 1.05], [0.25, 1.17], [0.16, 1.28], [0.09, 1.3], [0.045, 1.18], [0.02, 0.94], [0, 0.5]],
   veins: [
     { rank: 0, pts: SECTOR },
-    { rank: 0, pts: [[0.45, 0.012], [0.45, 0.2]] }, // nodus
+    { rank: 0, pts: [[0.45, 0.035], [0.465, 0.2]] }, // nodus
     { rank: 1, pts: RADIUS },
     { rank: 1, pts: R45 },
     { rank: 1, pts: [[0.03, 0.34], [0.14, 0.4], [0.26, 0.52], [0.38, 0.7], [0.46, 0.92], [0.49, 1.02]] }, // media
     { rank: 1, pts: [[0.04, 0.48], [0.1, 0.62], [0.17, 0.82], [0.24, 1.0], [0.3, 1.14]] }, // cubitus
     { rank: 2, pts: IR2 },
-    { rank: 2, pts: [[0.02, 0.6], [0.05, 0.8], [0.09, 1.05], [0.12, 1.34]] }, // anal vein
+    { rank: 2, pts: [[0.02, 0.6], [0.05, 0.8], [0.09, 1.05], [0.12, 1.3]] }, // anal vein
     { rank: 2, pts: [[0.06, 0.72], [0.13, 0.78], [0.18, 0.92], [0.12, 1.02], [0.07, 0.95], [0.06, 0.72]] }, // anal loop
   ],
   stigma: [0.79, 0.88],
@@ -298,10 +299,11 @@ export function mountDragonfly(el, options = {}) {
   function build(view) {
     const next = (job = layout(view));
     draw();
-    const idle = window.requestIdleCallback ? (f) => requestIdleCallback(f, { timeout: 100 }) : (f) => setTimeout(() => f({ timeRemaining: () => 6 }), 1);
+    const first = !lay;
+    const idle = window.requestIdleCallback ? (f) => requestIdleCallback(f, { timeout: first ? 30 : 100 }) : (f) => setTimeout(() => f({ timeRemaining: () => (first ? 12 : 6) }), 1);
     const slice = (deadline) => {
       if (job !== next) return; // a newer layout took its place
-      const until = performance.now() + clamp(deadline.timeRemaining(), 2, 6);
+      const until = performance.now() + clamp(deadline.timeRemaining(), first ? 6 : 2, first ? 12 : 6);
       for (let step; performance.now() < until; ) if ((step = next.next()).done) return show(step.value);
       idle(slice);
     };
@@ -403,7 +405,7 @@ export function mountDragonfly(el, options = {}) {
         }
         if (part.skip && part.skip(p)) return;
         const gloss = Math.max(0, dot(n, HALF)) ** 16;
-        if (rand() < 0.5 * smooth(clamp((gloss - 0.35) / 0.5, 0, 1))) return;
+        if (rand() < 0.3 * smooth(clamp((gloss - 0.42) / 0.48, 0, 1))) return;
         stroke(p, dir);
       });
     }
@@ -459,7 +461,10 @@ export function mountDragonfly(el, options = {}) {
     const chord = FOREWING.chord * o.chord;
     const Lw = clamp(chord / FINE, MIN_DASH / (scale * ratio), L); // a wing dash's length in model units
     const detail = chord / Lw;
-    next.wingWidth = Math.max(1 / ratio, Math.min(dash.width, Lw * scale * 0.27));
+    const idealWidth = Math.min(dash.width, Lw * scale * 0.27);
+    next.wingWidth = Math.max(1 / ratio, idealWidth);
+    // On 1x screens where stroke width hits the 1px floor, dial back alpha so optical weight matches 2x.
+    next.lineAlpha = Math.min(1, 0.35 + 0.65 * (idealWidth / next.wingWidth));
     next.lines = Lw * scale * ratio < LINE_DASH;
     next.wings = [];
     for (const [i, w] of wings.entries()) {
@@ -524,17 +529,9 @@ export function mountDragonfly(el, options = {}) {
     }
   }
 
-  function draw() {
-    if (!lay) return;
-    const { ctx, canvas, width, height, ratio } = surface.view;
-    // A layout made for another size is stretched to this one until the new one is ready.
-    const kx = (ratio * width) / lay.width, ky = (ratio * height) / lay.height;
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    // Where each wing is now; those rising towards the viewer go over the body,
-    // the others under it.
+  function poseWings(at) {
     for (let i = 0; i < wings.length; i++) {
-      const w = wings[i], f = frames[i], phase = phaseOf(w.pair, clock);
+      const w = wings[i], f = frames[i], phase = phaseOf(w.pair, at);
       axisAngleInto(R, f.stroke, flapOf(phase, swing, w.pair));
       mulInto(M, G, R);
       const A = axes[i];
@@ -547,26 +544,50 @@ export function mountDragonfly(el, options = {}) {
       // Seen edge on, a wing would clot into a black blade, so it fades as it turns away.
       const am = pitches[i] * TWIST(0.6);
       facing[i] = 0.3 + 0.7 * smooth(clamp(Math.abs(A[8] * Math.cos(am) - A[5] * Math.sin(am)) / 0.45, 0, 1));
-      order[i] = M[6] * f.side > 0 ? 1 : 0;
+      order[i] = A[2] > 0 ? 1 : 0;
     }
+  }
+
+  function draw() {
+    if (!lay) return;
+    const { ctx, canvas, width, height, ratio } = surface.view;
+    // A layout made for another size is stretched to this one until the new one is ready.
+    const kx = (ratio * width) / lay.width, ky = (ratio * height) / lay.height;
+    // Tiny hover bob while the wings beat, scaled gently to the canvas size.
+    const bob = swing * Math.min(0.6, lay.width * 0.005) * Math.sin(TAU * BEAT * clock * 0.5) * ratio;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
     ctx.strokeStyle = INK;
     ctx.lineCap = 'butt';
     ctx.lineJoin = 'round';
-    ctx.setTransform(kx, 0, 0, ky, 0, 0);
-    for (let i = 0; i < wings.length; i++) if (!order[i]) drawWing(ctx, i);
+    const trail = swing > 0.45 ? 0.08 * smooth((swing - 0.45) / 0.55) : 0;
+    if (trail > 0) {
+      poseWings(clock - 0.0055);
+      ctx.setTransform(kx, 0, 0, ky, 0, bob);
+      for (let i = 0; i < wings.length; i++) if (!order[i]) drawWing(ctx, i, trail);
+    }
+    poseWings(clock);
+    ctx.setTransform(kx, 0, 0, ky, 0, bob);
+    for (let i = 0; i < wings.length; i++) if (!order[i]) drawWing(ctx, i, 1);
     // The body, copied pixel for pixel.
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.setTransform(1, 0, 0, 1, 0, bob);
     ctx.globalAlpha = 1;
     ctx.drawImage(lay.body, 0, 0, canvas.width, canvas.height);
-    ctx.setTransform(kx, 0, 0, ky, 0, 0);
-    for (let i = 0; i < wings.length; i++) if (order[i]) drawWing(ctx, i);
+    if (trail > 0) {
+      poseWings(clock - 0.0055);
+      ctx.setTransform(kx, 0, 0, ky, 0, bob);
+      for (let i = 0; i < wings.length; i++) if (order[i]) drawWing(ctx, i, trail);
+      poseWings(clock);
+    }
+    ctx.setTransform(kx, 0, 0, ky, 0, bob);
+    for (let i = 0; i < wings.length; i++) if (order[i]) drawWing(ctx, i, 1);
     ctx.globalAlpha = 1;
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
   }
 
   // Strokes wing i where it is now, one path per weight.
-  function drawWing(ctx, i) {
-    const { scale, ox, oy, lines, wingWidth } = lay, A = axes[i], T = roots[i];
+  function drawWing(ctx, i, alpha = 1) {
+    const { scale, ox, oy, lines, wingWidth, lineAlpha } = lay, A = axes[i], T = roots[i];
     const Sx = A[0], Sy = A[1], Sz = A[2], Cx = A[3], Cy = A[4], Cz = A[5], Kx = A[6], Ky = A[7], Kz = A[8];
     // The pitch at each share of it, from the root to the tip.
     for (let l = 0; l <= TWIST_LEVELS; l++) {
@@ -575,10 +596,13 @@ export function mountDragonfly(el, options = {}) {
       sine[l] = Math.sin(a);
     }
     const byWeight = lay.wings[i];
+    const tones = lines ? LINE_TONES : DASH_TONES;
+    const weights = lines ? LINE_WEIGHTS : WEIGHTS;
+    const scaleAlpha = lines ? lineAlpha : 1;
     for (let weight = 0; weight < byWeight.length; weight++) {
       const { pts, levels, runs } = byWeight[weight];
-      ctx.globalAlpha = facing[i] * (lines ? LINE_TONES[weight] : 1);
-      ctx.lineWidth = wingWidth * o.weight * (lines ? LINE_WEIGHTS : WEIGHTS)[weight];
+      ctx.globalAlpha = facing[i] * tones[weight] * scaleAlpha * alpha;
+      ctx.lineWidth = wingWidth * o.weight * weights[weight];
       ctx.beginPath();
       for (let r = 0, p = 0; r < runs.length; r++) {
         for (let n = 0; n < runs[r]; n++, p++) {
@@ -890,25 +914,26 @@ function* wingDashes(spec, L, detail, lines, rand, texture, cell, emit) {
   };
 
   // The leading edge, bold, with the pterostigma near the tip: rows packed
-  // tight under the edge, so that it reads as a dark mark.
-  const edge = detail < 4 ? [L * 0.3] : detail < 7 ? [L * 0.3, L * 0.68] : [L * 0.3, L * 0.68, L * 1.06];
+  // tight under the edge, so that it reads as a dark mark. In unbroken-line
+  // mode on 1x screens, draw one crisp leading edge instead of stacked rows.
+  const edge = lines || detail < 4 ? [L * 0.3] : detail < 7 ? [L * 0.3, L * 0.68] : [L * 0.3, L * 0.68, L * 1.06];
   const [a, b] = spec.stigma.map((f) => f * length), under = edge[edge.length - 1];
-  const block = detail < 4 ? [0.38] : detail < 7 ? [0.3, 0.6] : [0.24, 0.46, 0.68, 0.9];
+  const block = lines ? [0.35, 0.7] : detail < 4 ? [0.38] : detail < 7 ? [0.3, 0.6] : [0.24, 0.46, 0.68, 0.9];
   along(lead.filter(([s]) => s >= a && s <= b), block.map((k) => under + L * k), block.map(() => 0), L * 0.16, L * 0.92);
   yield;
   along(lead, edge, [0, 1, 1]);
   yield;
   for (const v of spec.veins.filter((vein) => vein.rank <= rank)) {
-    const rows = v.rank || detail < 6 ? [0] : detail < 9 ? [-L * 0.17, L * 0.17] : [-L * 0.3, 0, L * 0.3];
+    const rows = lines || v.rank || detail < 6 ? [0] : detail < 9 ? [-L * 0.17, L * 0.17] : [-L * 0.3, 0, L * 0.3];
     along(smoothPath(v.pts.map(([s, c]) => [s * length, c * W]), 6), rows, [1, 1, 1]);
     yield;
   }
-  along(trail.slice().reverse(), detail < 7 ? [-L * 0.25] : [-L * 0.25, -L * 0.6], [1, 1]); // the trailing edge
+  along(trail.slice().reverse(), lines || detail < 7 ? [-L * 0.25] : [-L * 0.25, -L * 0.6], [1, 1]); // the trailing edge
   yield;
 
   // The texture thins out towards the root, so the wing's base doesn't clot
   // when seen edge on.
-  const keep = (s) => smooth(clamp((s / length - 0.05) / 0.15, 0, 1));
+  const keep = (s) => smooth(clamp((s / length - 0.04) / 0.14, 0, 1));
   if (texture === 'hatch') {
     for (let s = L / 2; s < length; s += L) {
       const c0 = chordAt(lead, s), c1 = chordAt(trail, s);
@@ -927,7 +952,10 @@ function* wingDashes(spec, L, detail, lines, rand, texture, cell, emit) {
     // While the wing is only a few dashes across, fewer, larger cells.
     const size = L * cell * (detail < 6 ? 1.3 : 1);
     for (const [p, q] of yield* cellEdges(lead, trail, length, widest, size, rand)) {
-      if (keep((p[0] + q[0]) / 2) <= 0.5) continue;
+      const sm = (p[0] + q[0]) / 2, cm = (p[1] + q[1]) / 2;
+      // Softly fade cells near the narrow root while keeping the broad hindwing anal area filled.
+      const basal = cm > W * 0.42 ? smooth(clamp((sm / length - 0.025) / 0.08, 0, 1)) : keep(sm);
+      if (rand() > basal) continue;
       if (!lines) {
         walk([p, q], L * 1.08, L * 0.54, (pt, t) => put(pt[0], pt[1], t[0], t[1], 2, L * 0.4));
         continue;
@@ -953,20 +981,40 @@ function* cellEdges(lead, trail, length, widest, cell, rand) {
       seeds.push([ps, c0 + f * (c1 - c0)]);
     }
   }
-  const edges = [];
+  const bucket = cell * 2.5, grid = new Map();
+  const keyOf = (gx, gy) => `${gx},${gy}`;
   for (let i = 0; i < seeds.length; i++) {
-    if (i % 24 === 23) yield;
-    const [ax, ay] = seeds[i];
-    for (let j = i + 1; j < seeds.length; j++) {
+    const k = keyOf(Math.floor(seeds[i][0] / bucket), Math.floor(seeds[i][1] / bucket));
+    (grid.get(k) || grid.set(k, []).get(k)).push(i);
+  }
+  const near = (x, y) => {
+    const gx = Math.floor(x / bucket), gy = Math.floor(y / bucket), out = [];
+    for (let dx = -1; dx <= 1; dx++) {
+      for (let dy = -1; dy <= 1; dy++) {
+        const list = grid.get(keyOf(gx + dx, gy + dy));
+        if (list) for (let m = 0; m < list.length; m++) out.push(list[m]);
+      }
+    }
+    return out;
+  };
+  const edges = [], lim2 = (cell * 2) ** 2, cut2 = (cell * 2.5) ** 2;
+  for (let i = 0; i < seeds.length; i++) {
+    if (i % 48 === 47) yield;
+    const [ax, ay] = seeds[i], cand = near(ax, ay);
+    for (let ci = 0; ci < cand.length; ci++) {
+      const j = cand[ci];
+      if (j <= i) continue;
       const [bx, by] = seeds[j], dx = bx - ax, dy = by - ay, d2 = dx * dx + dy * dy;
-      if (d2 > (cell * 2) ** 2) continue;
+      if (d2 > lim2) continue;
       // The bisector of i and j, cut back to where no other seed is nearer.
       const mx = (ax + bx) / 2, my = (ay + by) / 2, l = Math.sqrt(d2), tx = -dy / l, ty = dx / l;
       let t0 = -cell * 2, t1 = cell * 2;
-      for (let k = 0; k < seeds.length && t0 < t1; k++) {
+      const around = near(mx, my);
+      for (let m = 0; m < around.length && t0 < t1; m++) {
+        const k = around[m];
         if (k === i || k === j) continue;
         const [kx, ky] = seeds[k];
-        if ((kx - mx) ** 2 + (ky - my) ** 2 > (cell * 2.5) ** 2) continue;
+        if ((kx - mx) ** 2 + (ky - my) ** 2 > cut2) continue;
         const ex = kx - ax, ey = ky - ay;
         const base = 2 * (mx * ex + my * ey), slope = 2 * (tx * ex + ty * ey), limit = kx * kx + ky * ky - ax * ax - ay * ay;
         if (Math.abs(slope) < 1e-9) {

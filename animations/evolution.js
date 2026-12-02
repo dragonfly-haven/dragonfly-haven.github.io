@@ -72,7 +72,7 @@ export function mountEvolution(el, options = {}) {
   // With the GPU, its context and shaders are set up over the first frames
   // (see setup), so mounting costs the page almost nothing.
   let gpu = null, gpuAge = 0, wantGpu = !flat && o.gpu !== false;
-  let surface = mountCanvas(el, build, wantGpu ? { context: 'webgl2', attributes: { antialias: true, premultipliedAlpha: true }, defer: true } : undefined);
+  let surface = mountCanvas(el, build, wantGpu ? { context: 'webgl2', attributes: { antialias: true, premultipliedAlpha: true, failIfMajorPerformanceCaveat: true }, defer: true } : undefined);
   const loop = o.still == null ? animate(el, tick) : null;
   surface.measure();
 
@@ -422,6 +422,7 @@ export function mountEvolution(el, options = {}) {
       cur.d[i] = width() * rand();
     }
     ready = null;
+    cpu.ready = false;
     if (calm) return startMove({ stage: target }, clock);
     job = planning(target);
     phase = 'plan';
@@ -464,12 +465,22 @@ export function mountEvolution(el, options = {}) {
   }
 
   // The same journey as the GPU's, worked out here when WebGL2 isn't available.
-  const cpu = { x: null, y: null, a: null, s: null, c: null, px: null, py: null };
+  const THIRD = TAU / 3;
+  const turn3 = (from, to, k) => {
+    let d = to - from;
+    d -= THIRD * Math.round(d / THIRD);
+    return from + d * k;
+  };
+  const cpu = { x: null, y: null, a: null, s: null, c: null, px: null, py: null, ready: false };
   function drawMoving(batches) {
     const { ctx, width: w, height: h } = surface.view;
     ctx.clearRect(0, 0, w, h);
     if (!N || !moves.length) return;
-    if (!cpu.x || cpu.x.length !== N) for (const key in cpu) cpu[key] = key === 'c' ? new Uint8Array(N) : new Float32Array(N);
+    if (!cpu.x || cpu.x.length !== N) {
+      for (const key of ['x', 'y', 'a', 's', 'px', 'py']) cpu[key] = new Float32Array(N);
+      cpu.c = new Uint8Array(N);
+      cpu.ready = false;
+    }
     const unit = frame.unit, cx = w / 2, cy = h / 2;
     cpu.s.fill(0);
     batches.forEach(({ u_time: local, u_retired: retired, u_twist: twist }, k) => {
@@ -494,14 +505,20 @@ export function mountEvolution(el, options = {}) {
         const tx = x * Math.cos(a) - y * Math.sin(a);
         y = cy + (x * Math.sin(a) + y * Math.cos(a)) * unit;
         x = cx + tx * unit;
-        const vx = x - cpu.px[i], vy = y - cpu.py[i], rest = turn(data[d + 12], data[d + 13], e);
-        cpu.a[i] = vx * vx + vy * vy > 0.04 ? turn(cpu.a[i], Math.atan2(vy, vx), 0.3) : turn(cpu.a[i], rest, 0.08);
+        const rest = turn3(data[d + 12], data[d + 13], e);
+        if (!cpu.ready) {
+          cpu.a[i] = rest;
+        } else {
+          const vx = x - cpu.px[i], vy = y - cpu.py[i];
+          cpu.a[i] = vx * vx + vy * vy > 0.04 ? turn3(cpu.a[i], Math.atan2(vy, vx), 0.3) : turn3(cpu.a[i], rest, 0.08);
+        }
         cpu.px[i] = cpu.x[i] = x;
         cpu.py[i] = cpu.y[i] = y;
         cpu.s[i] = data[d + 8] + (data[d + 9] - data[d + 8]) * e;
         cpu.c[i] = u < 0.5 ? data[d + 10] : data[d + 11];
       }
     });
+    cpu.ready = true;
     drawTriangles(ctx, N, cpu.x, cpu.y, cpu.a, cpu.s, cpu.c, GOLD, frame.tri);
   }
 

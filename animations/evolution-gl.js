@@ -149,11 +149,13 @@ void main() {
   vec3 q = at(u_time - u_step, u_clock - u_step);
 
   // Moving triangles point where they are going; resting ones turn to their stage's angle.
+  // Equilateral triangles repeat every 120 degrees, so turns wrap modulo TAU/3.
+  const float THIRD = TAU / 3.0;
   vec2 v = (p.xy - q.xy) * u_scale;
-  float rest = a_more.x + (mod(a_more.y - a_more.x + PI, TAU) - PI) * e;
+  float rest = a_more.x + (mod(a_more.y - a_more.x + THIRD * 0.5, THIRD) - THIRD * 0.5) * e;
   float heading = atan(v.y, v.x);
   float w = smoothstep(0.12, 0.7, length(v));
-  float angle = rest + (mod(heading - rest + PI, TAU) - PI) * w;
+  float angle = rest + (mod(heading - rest + THIRD * 0.5, THIRD) - THIRD * 0.5) * w;
 
   // A gentle turn in depth: heights shift against the flat outline, dust drifts in parallax.
   float dust = mix(a_from.w, a_to.w, e);
@@ -186,11 +188,14 @@ void main() {
 const ATTRIBUTES = ['a_from', 'a_to', 'a_look', 'a_more', 'a_time'];
 const STRIDE = ATTRIBUTES.length * 16; // bytes per triangle
 
-// Returns a renderer for a WebGL2 context. Its shaders build in the
-// background where the browser allows it (KHR_parallel_shader_compile), so
-// the page never waits on them: `ready` turns true once they are built, and
-// `failed` if they won't build, in which case the caller draws in 2D instead.
+// Returns a renderer for a WebGL2 context, or null when running only in software.
+// Its shaders build in the background where the browser allows it
+// (KHR_parallel_shader_compile), so the page never waits on them: `ready` turns
+// true once they are built, and `failed` if they won't build, in which case the
+// caller draws in 2D instead.
 export function createRenderer(gl, palette) {
+  const info = gl.getExtension('WEBGL_debug_renderer_info');
+  if (/swiftshader|llvmpipe|softpipe|software|basic render/i.test(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER))) return null;
   const parallel = gl.getExtension('KHR_parallel_shader_compile');
   const program = gl.createProgram();
   const shaders = [[gl.VERTEX_SHADER, VERTEX], [gl.FRAGMENT_SHADER, FRAGMENT]].map(([type, source]) => {

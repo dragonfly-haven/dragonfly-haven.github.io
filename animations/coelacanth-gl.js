@@ -28,20 +28,26 @@ uniform mat3 u_M[17];      // a lobed fin's frame at each level of its bend, tra
 uniform vec3 u_T;          // and its root, in camera space
 uniform mat3 u_G;          // model to camera space, transposed
 uniform vec4 u_sway;       // a fan fin's wave: amplitude, phase now, wave number, amount
-uniform float u_reach;     // how far a fin has unfurled: its last level, or share of the way out
+uniform float u_reach;     // how far a fan fin has unfurled (0 to 1)
+uniform float u_grow;      // how far a lobed fin has unfurled (0 to 1)
 uniform vec4 u_proj;       // the picture's origin x, y, CSS px per unit, camera distance
+uniform vec2 u_shift;      // gentle buoyancy offset, CSS px
 uniform vec2 u_view;       // CSS px
 uniform float u_ratio;     // device px per CSS px
 
 vec3 posed(vec4 p) {
   if (u_mode == 0) return u_T + p.xyz * u_M[int(p.w + 0.5)];
+  if (u_mode == 2) {
+    vec3 q = vec3(p.x * u_grow, p.y * (0.45 + 0.55 * u_grow), p.z);
+    return u_T + q * u_M[int(p.w * u_grow + 0.5)];
+  }
   float z = u_sway.w * u_sway.x * pow(p.z, 1.5) * sin(u_sway.y - u_sway.z * (p.x + 50.0));
   return vec3(p.xy, z) * u_G;
 }
 
 vec2 screen(vec3 q) {
   float k = u_proj.w / (u_proj.w - q.z) * u_proj.z;
-  return vec2(u_proj.x + q.x * k, u_proj.y - q.y * k);
+  return vec2(u_proj.x + q.x * k, u_proj.y - q.y * k) + u_shift;
 }
 
 vec4 clip(vec2 px) {
@@ -69,16 +75,22 @@ const SEGMENT = `${COMMON}
 in vec4 a_p0;
 in vec4 a_p1;
 in vec4 a_q;
+out float v_fade;
 void main() {
-  bool hidden = (u_mode == 0 ? a_p0.w : a_p0.z) > u_reach;
+  bool hidden = u_grow <= 0.0 || (u_mode == 1 ? a_p0.z > u_reach : (u_mode == 0 && a_p0.w > u_reach));
   if (u_mode == 0 && dot(a_q.xyz, a_q.xyz) > 0.0) hidden = hidden || (a_q.xyz * u_M[int(a_p0.w + 0.5)]).z < 0.02;
   if (hidden) {
     gl_Position = HIDDEN;
     v_local = v_half = vec2(0.0);
+    v_fade = 0.0;
     return;
   }
+  v_fade = u_mode == 1
+    ? (u_reach >= 1.0 ? 1.0 : smoothstep(u_reach, u_reach - 0.14, a_p0.z))
+    : (u_mode == 0 ? (u_grow >= 1.0 ? 1.0 : smoothstep(u_reach, u_reach - 2.8, a_p0.w)) : 1.0);
   vec2 a = screen(posed(a_p0)) * u_ratio, b = screen(posed(a_p1)) * u_ratio;
-  gl_Position = dash(a, b, abs(a_q.w) * 0.5 * u_ratio, a_q.w < 0.0);
+  float hw = abs(a_q.w) * 0.5 * u_ratio * (u_mode == 2 && a_q.w > 2.5 ? 0.45 + 0.55 * u_grow : 1.0);
+  gl_Position = dash(a, b, hw, a_q.w < 0.0);
 }`;
 
 const RISE = `${COMMON}
@@ -88,21 +100,26 @@ in vec4 a_g2;
 uniform float u_time;      // seconds into the rise
 uniform float u_appear;    // how far the fossil has faded in
 uniform float u_width;     // a dash's width, CSS px
-uniform float u_sand;      // how dark a grain lying still is
-flat out float v_group;
+uniform float u_sand;      // how visible a grain lying still is
+uniform vec3 u_ink;
+uniform vec3 u_sand_rgb;
+out vec4 v_rgba;
+const float PI = 3.14159265359;
 const float TAU = 6.28318530718;
 float smoother(float t) { return t * t * t * (t * (t * 6.0 - 15.0) + 10.0); }
 void main() {
   vec2 p;
-  float angle, half_, tone;
+  float angle, half_, alpha;
+  vec3 rgb;
   bool thin = a_g0.w < 0.0;
   if (a_g1.w < 0.0) {
-    // Loose sand, drifting off once the fish has risen.
-    float gone = smoother(clamp((u_time - a_g1.x) / 1.2, 0.0, 1.0));
+    // Loose sand, drifting smoothly along a seabed current once the fish has risen.
+    float gone = smoother(clamp((u_time - a_g1.x) / 1.35, 0.0, 1.0));
     half_ = a_g0.w;
-    p = a_g0.xy + gone * half_ * vec2(3.0, 2.0);
+    p = a_g0.xy + vec2(gone * half_ * 24.0, gone * half_ * 2.5 - sin(gone * PI) * half_ * 4.0);
     angle = a_g0.z;
-    tone = u_sand * u_appear * (1.0 - gone);
+    alpha = u_sand * u_appear * (1.0 - gone);
+    rgb = u_sand_rgb;
   } else {
     float u = clamp((u_time - a_g1.z) / a_g1.w, 0.0, 1.0), e = smoother(u), f = 1.0 - e;
     vec2 home = (a_g2.xy + a_g2.zw) * 0.5;
@@ -111,17 +128,18 @@ void main() {
     float end = atan(d.y, d.x), start = a_g0.z, turn = end - start;
     angle = start + (turn - TAU * floor(turn / TAU + 0.5)) * e;
     half_ = abs(a_g0.w);
-    tone = u > 0.0 ? u_sand + (1.0 - u_sand) * e : u_sand * u_appear;
+    alpha = u > 0.0 ? mix(u_sand, 1.0, e) : u_sand * u_appear;
+    rgb = u > 0.0 ? mix(u_sand_rgb, u_ink, e) : u_sand_rgb;
   }
-  // In the six tones the 2D drawing uses; each tone's grains merge as one stroke.
-  v_group = floor(tone * 6.0 + 0.5);
-  if (v_group < 1.0) {
+  if (alpha < 0.01) {
     gl_Position = HIDDEN;
     v_local = v_half = vec2(0.0);
+    v_rgba = vec4(0.0);
     return;
   }
+  v_rgba = vec4(rgb, alpha);
   vec2 dir = vec2(cos(angle), sin(angle)) * half_;
-  gl_Position = dash((p - dir) * u_ratio, (p + dir) * u_ratio, u_width * (thin ? 0.35 : 0.5) * u_ratio, false);
+  gl_Position = dash((p - dir + u_shift) * u_ratio, (p + dir + u_shift) * u_ratio, u_width * (thin ? 0.35 : 0.5) * u_ratio, false);
 }`;
 
 const FILL = `${COMMON}
@@ -133,12 +151,15 @@ void main() {
 
 const QUAD = `#version 300 es
 precision highp float;
+uniform vec2 u_shift;
+uniform vec2 u_view;
 out vec2 v_uv;
 void main() {
   int k = gl_VertexID;
   vec2 corner = vec2(k == 1 || k == 2 || k == 4 ? 1.0 : 0.0, k == 2 || k == 4 || k == 5 ? 1.0 : 0.0);
   v_uv = vec2(corner.x, 1.0 - corner.y);
-  gl_Position = vec4(corner * 2.0 - 1.0, 0.0, 1.0);
+  vec2 off = (u_shift / max(u_view, vec2(1.0))) * vec2(2.0, -2.0);
+  gl_Position = vec4(corner * 2.0 - 1.0 + off, 0.0, 1.0);
 }`;
 
 // A dash's coverage of each pixel: the overlap of the pixel's square with it,
@@ -147,48 +168,26 @@ const INKED = `#version 300 es
 precision highp float;
 in vec2 v_local;
 in vec2 v_half;
+in float v_fade;
 uniform vec3 u_ink;
 uniform float u_alpha;
 out vec4 colour;
 float overlap(float x, float h) { return clamp(min(x + 0.5, h) - max(x - 0.5, -h), 0.0, 1.0); }
 void main() {
-  float a = overlap(v_local.x, v_half.x) * overlap(v_local.y, v_half.y) * u_alpha;
+  float a = overlap(v_local.x, v_half.x) * overlap(v_local.y, v_half.y) * u_alpha * v_fade;
   colour = vec4(u_ink * a, a);
 }`;
 
-// The rise: each grain's coverage, added up in the channel of its tone, for
-// MERGED to lay down tone by tone.
-const GROUPED = `#version 300 es
+const RISING = `#version 300 es
 precision highp float;
 in vec2 v_local;
 in vec2 v_half;
-flat in float v_group;
-layout(location = 0) out vec4 tones1to4;
-layout(location = 1) out vec4 tones5to6;
+in vec4 v_rgba;
+out vec4 colour;
 float overlap(float x, float h) { return clamp(min(x + 0.5, h) - max(x - 0.5, -h), 0.0, 1.0); }
 void main() {
-  float a = overlap(v_local.x, v_half.x) * overlap(v_local.y, v_half.y);
-  tones1to4 = a * vec4(equal(vec4(v_group), vec4(1.0, 2.0, 3.0, 4.0)));
-  tones5to6 = a * vec4(equal(vec4(v_group), vec4(5.0, 6.0, 7.0, 8.0)));
-}`;
-
-// Lays the six tones down palest first, each over the last, as the 2D drawing strokes them.
-const MERGED = `#version 300 es
-precision highp float;
-in vec2 v_uv;
-uniform sampler2D u_tones1to4;
-uniform sampler2D u_tones5to6;
-uniform vec3 u_ink;
-out vec4 colour;
-void main() {
-  vec4 lo = texture(u_tones1to4, v_uv), hi = texture(u_tones5to6, v_uv);
-  float tones[6] = float[6](lo.r, lo.g, lo.b, lo.a, hi.r, hi.g);
-  float a = 0.0;
-  for (int k = 0; k < 6; k++) {
-    float c = tones[k] * float(k + 1) / 6.0;
-    a = c + a * (1.0 - c);
-  }
-  colour = vec4(u_ink * a, a);
+  float a = overlap(v_local.x, v_half.x) * overlap(v_local.y, v_half.y) * v_rgba.a;
+  colour = vec4(v_rgba.rgb * a, a);
 }`;
 
 const FLAT = `#version 300 es
@@ -204,8 +203,9 @@ const TEXTURED = `#version 300 es
 precision highp float;
 in vec2 v_uv;
 uniform sampler2D u_image;
+uniform float u_alpha;
 out vec4 colour;
-void main() { colour = texture(u_image, v_uv); }`;
+void main() { colour = texture(u_image, v_uv) * u_alpha; }`;
 
 // Returns a renderer for the canvas, or null where WebGL2 isn't to be had, runs
 // only in software (slower than drawing in 2D) or its shaders won't build, in
@@ -241,8 +241,7 @@ export function createRenderer(canvas, ink) {
   try {
     programs = {
       segment: build(SEGMENT, INKED, ['a_p0', 'a_p1', 'a_q']),
-      rise: build(RISE, GROUPED, ['a_g0', 'a_g1', 'a_g2']),
-      merged: build(QUAD.replace('1.0 - corner.y', 'corner.y'), MERGED, []), // a framebuffer's rows run from the bottom
+      rise: build(RISE, RISING, ['a_g0', 'a_g1', 'a_g2']),
       fill: build(FILL, FLAT, ['a_p']),
       quad: build(QUAD, TEXTURED, []),
     };
@@ -251,14 +250,11 @@ export function createRenderer(canvas, ink) {
     return null;
   }
   const inkRGB = [1, 3, 5].map((i) => parseInt(ink.slice(i, i + 2), 16) / 255);
-  for (const { program, uniform } of [programs.segment, programs.fill, programs.merged]) {
+  for (const { program, uniform } of [programs.segment, programs.fill, programs.rise]) {
     gl.useProgram(program);
     if (uniform.u_ink) gl.uniform3fv(uniform.u_ink, inkRGB);
     if (uniform.u_alpha) gl.uniform1f(uniform.u_alpha, 1);
   }
-  gl.useProgram(programs.merged.program);
-  gl.uniform1i(programs.merged.uniform.u_tones1to4, 0);
-  gl.uniform1i(programs.merged.uniform.u_tones5to6, 1);
   gl.enable(gl.BLEND);
 
   // Instances of three vec4s, as described above.
@@ -290,30 +286,10 @@ export function createRenderer(canvas, ink) {
     gl.bindTexture(gl.TEXTURE_2D, tex);
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image);
-    for (const [key, value] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, key, value);
+    for (const [key, value] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, key, value);
     return tex;
   };
   const emptyVao = gl.createVertexArray();
-
-  // Two textures the size of the canvas that the rise adds its tones up in.
-  const tones = { framebuffer: gl.createFramebuffer(), textures: [], width: 0, height: 0 };
-  const sizeTones = () => {
-    const w = gl.drawingBufferWidth, h = gl.drawingBufferHeight;
-    if (tones.width === w && tones.height === h) return;
-    tones.textures.forEach((tex) => gl.deleteTexture(tex));
-    gl.bindFramebuffer(gl.FRAMEBUFFER, tones.framebuffer);
-    tones.textures = [0, 1].map((k) => {
-      const tex = gl.createTexture();
-      gl.bindTexture(gl.TEXTURE_2D, tex);
-      gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, w, h);
-      for (const [key, value] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, key, value);
-      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + k, gl.TEXTURE_2D, tex, 0);
-      return tex;
-    });
-    gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    Object.assign(tones, { width: w, height: h });
-  };
 
   let scene = null;
   const free = () => {
@@ -330,16 +306,21 @@ export function createRenderer(canvas, ink) {
 
   const OVER = () => gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
   const CLEAR = () => gl.blendFunc(gl.ZERO, gl.ONE_MINUS_SRC_ALPHA);
+  const smoother = (t) => t * t * t * (t * (t * 6 - 15) + 10);
+
+  let currentShift = [0, 0];
 
   // The view and projection, set on each program that uses them.
   const shared = (uniform) => {
-    gl.uniform4fv(uniform.u_proj, scene.proj);
-    gl.uniform2f(uniform.u_view, scene.width, scene.height);
-    gl.uniform1f(uniform.u_ratio, scene.ratio);
+    if (uniform.u_proj) gl.uniform4fv(uniform.u_proj, scene.proj);
+    if (uniform.u_shift) gl.uniform2fv(uniform.u_shift, currentShift);
+    if (uniform.u_view) gl.uniform2f(uniform.u_view, scene.width, scene.height);
+    if (uniform.u_ratio) gl.uniform1f(uniform.u_ratio, scene.ratio);
   };
-  const posing = (uniform, fin, pose) => {
-    gl.uniform1i(uniform.u_mode, fin.mode);
+  const posing = (uniform, fin, pose, mode = fin.mode) => {
+    gl.uniform1i(uniform.u_mode, mode);
     gl.uniform1f(uniform.u_reach, pose.reach);
+    gl.uniform1f(uniform.u_grow, pose.grow);
     if (fin.mode === 0) {
       gl.uniformMatrix3fv(uniform.u_M, false, pose.M);
       gl.uniform3fv(uniform.u_T, pose.T);
@@ -351,31 +332,37 @@ export function createRenderer(canvas, ink) {
   const drawFin = (pose) => {
     const fin = scene.fins[pose.index];
     if (pose.grow <= 0) return;
+    const fade = fin.mode === 0 ? smoother(Math.min(1, pose.grow / 0.22)) : 1;
     const { segment, fill } = programs;
     if (fin.clear) {
       CLEAR();
       gl.useProgram(fill.program);
       shared(fill.uniform);
-      posing(fill.uniform, fin, pose);
-      gl.uniform1f(fill.uniform.u_alpha, pose.grow);
+      posing(fill.uniform, fin, pose, 2);
+      gl.uniform1f(fill.uniform.u_alpha, fade);
       gl.bindVertexArray(fin.clear.fill.vao);
       gl.drawArrays(gl.TRIANGLES, 0, fin.clear.fill.count);
     }
     gl.useProgram(segment.program);
     shared(segment.uniform);
-    posing(segment.uniform, fin, pose);
     if (fin.clear) {
-      gl.uniform1f(segment.uniform.u_alpha, pose.grow);
+      posing(segment.uniform, fin, pose, 2);
+      gl.uniform1f(segment.uniform.u_alpha, fade);
       gl.bindVertexArray(fin.clear.segs.vao);
       gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, fin.clear.segs.count);
-      gl.uniform1f(segment.uniform.u_alpha, 1);
     }
     OVER();
+    posing(segment.uniform, fin, pose);
+    gl.uniform1f(segment.uniform.u_alpha, fade);
     gl.bindVertexArray(fin.dashes.vao);
     gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, fin.dashes.count);
+    gl.uniform1f(segment.uniform.u_alpha, 1);
   };
-  const image = (tex) => {
-    gl.useProgram(programs.quad.program);
+  const image = (tex, alpha = 1) => {
+    const { program, uniform } = programs.quad;
+    gl.useProgram(program);
+    shared(uniform);
+    gl.uniform1f(uniform.u_alpha, alpha);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, tex);
     gl.bindVertexArray(emptyVao);
@@ -389,6 +376,7 @@ export function createRenderer(canvas, ink) {
       free();
       scene = {
         width: next.width, height: next.height, ratio: next.ratio, proj: next.proj, G: next.G,
+        sandRGB: next.sandRGB || [0.46, 0.43, 0.37],
         body: texture(next.body), mask: texture(next.mask),
         rise: instances(next.grains),
         fins: next.fins.map((f) => ({
@@ -400,19 +388,19 @@ export function createRenderer(canvas, ink) {
     },
     // Draws a frame: `back` and `front` are the fins' poses behind and in front
     // of the body; `rise`, while it rises, its time and look.
-    draw({ back, front, rise }) {
+    draw({ back, front, rise, shift = [0, 0], maskAlpha = 1 }) {
       if (!scene || gl.isContextLost()) return;
+      currentShift = shift;
       gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
       gl.clearColor(0, 0, 0, 0);
       gl.clear(gl.COLOR_BUFFER_BIT);
       back.forEach(drawFin);
+      if (maskAlpha > 0) {
+        CLEAR();
+        image(scene.mask, maskAlpha);
+      }
       if (rise) {
-        // The grains of each tone add up, side by side as one stroke's dashes do
-        // in a canvas; then the tones go down over the fins behind.
-        sizeTones();
-        gl.bindFramebuffer(gl.FRAMEBUFFER, tones.framebuffer);
-        gl.clear(gl.COLOR_BUFFER_BIT);
-        gl.blendFunc(gl.ONE, gl.ONE);
+        OVER();
         const { program, uniform } = programs.rise;
         gl.useProgram(program);
         shared(uniform);
@@ -420,31 +408,18 @@ export function createRenderer(canvas, ink) {
         gl.uniform1f(uniform.u_appear, rise.appear);
         gl.uniform1f(uniform.u_width, rise.width);
         gl.uniform1f(uniform.u_sand, rise.sand);
+        gl.uniform3fv(uniform.u_sand_rgb, scene.sandRGB);
         gl.bindVertexArray(scene.rise.vao);
         gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, scene.rise.count);
-        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-        OVER();
-        gl.useProgram(programs.merged.program);
-        tones.textures.forEach((tex, k) => {
-          gl.activeTexture(gl.TEXTURE0 + k);
-          gl.bindTexture(gl.TEXTURE_2D, tex);
-        });
-        gl.activeTexture(gl.TEXTURE0);
-        gl.bindVertexArray(emptyVao);
-        gl.drawArrays(gl.TRIANGLES, 0, 6);
       } else {
-        CLEAR();
-        image(scene.mask);
         OVER();
-        image(scene.body);
+        image(scene.body, 1);
       }
       front.forEach(drawFin);
       gl.bindVertexArray(null);
     },
     destroy() {
       free();
-      tones.textures.forEach((tex) => gl.deleteTexture(tex));
-      gl.deleteFramebuffer(tones.framebuffer);
       gl.getExtension('WEBGL_lose_context')?.loseContext();
     },
   };

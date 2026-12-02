@@ -37,12 +37,15 @@ uniform float u_lift;      // units the grains float upwards in mid flight
 uniform float u_grain;     // share of its length a dash keeps in mid flight, where it is a grain of dust
 uniform vec2 u_centre;     // CSS px
 uniform vec2 u_view;       // CSS px
+uniform float u_ratio;     // device px per CSS px
 uniform float u_scale;     // CSS px per unit, zoom included
 uniform float u_length;    // half a dash's length, CSS px
 uniform float u_width;     // half a dash's width at thickness 1, CSS px
 uniform vec3 u_palette[8];
 
 out vec4 v_colour;
+out vec2 v_local;
+out vec2 v_half;
 
 // 3D simplex noise by Ian McEwan and Stefan Gustavson (MIT licence).
 vec3 mod289(vec3 x) { return x - floor(x * (1.0 / 289.0)) * 289.0; }
@@ -110,7 +113,7 @@ vec2 place(vec4 p, float clock) {
 
 const float PI = 3.14159265;
 const float TAU = 6.28318530718;
-const vec3 GLINT = vec3(0.89, 0.67, 0.0); // the warm gold a grain flashes when it catches the light
+const vec3 GLINT = vec3(0.82, 0.56, 0.02); // burnished amber-gold that reads warmly on ivory paper
 
 // How far through its flight the dash is at a moment of the change.
 float flight(float local) {
@@ -153,6 +156,7 @@ void main() {
   if (u_time < a_time.z || (u_retired > 0.5 && u_time >= a_time.y)) {
     gl_Position = vec4(0.0, 0.0, 2.0, 1.0); // outside the view, so nothing is drawn
     v_colour = vec4(0.0);
+    v_local = v_half = vec2(0.0);
     return;
   }
   float u = flight(u_time), e = ease(u), mid = sin(PI * u);
@@ -171,13 +175,24 @@ void main() {
   float flying = smoothstep(0.0, 0.6, mid);
   float shimmer = 0.5 + 0.5 * sin(u_clock * (4.0 + a_more.z * 5.0) + a_more.z * 41.0);
   float glint = pow(max(0.0, sin(u_clock * (0.9 + fract(a_more.z * 17.0) * 1.3) + a_more.z * 63.0)), 24.0) * flying;
-  float len = mix(a_look.x, a_look.y, e) * mix(1.0, twinkle, dust) * mix(1.0, u_grain, flying) * (1.0 + 1.6 * glint);
-  float thick = mix(a_from.z, a_to.z, e) * step(0.02, len) * (1.0 + 0.9 * glint);
+  float len = mix(a_look.x, a_look.y, e) * mix(1.0, twinkle, dust) * mix(1.0, u_grain, flying) * (1.0 + 1.45 * glint);
+  float thick = mix(a_from.z, a_to.z, e) * step(0.02, len) * (1.0 + 0.8 * glint);
+  if (thick <= 0.0) {
+    gl_Position = vec4(0.0, 0.0, 2.0, 1.0);
+    v_colour = vec4(0.0);
+    v_local = v_half = vec2(0.0);
+    return;
+  }
 
+  // Analytic pixel coverage: expand the quad by 1 device pixel all round for smooth edges.
+  float hl = u_length * len * u_ratio;
+  float hw = u_width * thick * u_ratio;
   int k = gl_VertexID;
   vec2 corner = vec2(k == 1 || k == 2 || k == 4 ? 1.0 : -1.0, k == 2 || k == 4 || k == 5 ? 1.0 : -1.0);
+  v_local = corner * vec2(hl + 1.0, hw + 1.0);
+  v_half = vec2(hl, hw);
   vec2 dir = vec2(cos(angle), sin(angle));
-  vec2 px = u_centre + p * u_scale + dir * corner.x * u_length * len + vec2(-dir.y, dir.x) * corner.y * u_width * thick;
+  vec2 px = u_centre + p * u_scale + (dir * v_local.x + vec2(-dir.y, dir.x) * v_local.y) / u_ratio;
   gl_Position = vec4(px / u_view * 2.0 - 1.0, 0.0, 1.0) * vec4(1.0, -1.0, 1.0, 1.0);
 
   vec3 colour = mix(mix(u_palette[int(a_look.z)], u_palette[int(a_look.w)], e), GLINT, glint);
@@ -188,19 +203,26 @@ void main() {
 const FRAGMENT = `#version 300 es
 precision mediump float;
 in vec4 v_colour;
+in vec2 v_local;
+in vec2 v_half;
 out vec4 colour;
+float overlap(float x, float h) { return clamp(min(x + 0.5, h) - max(x - 0.5, -h), 0.0, 1.0); }
 void main() {
-  colour = vec4(v_colour.rgb * v_colour.a, v_colour.a);
+  float a = v_colour.a * overlap(v_local.x, v_half.x) * overlap(v_local.y, v_half.y);
+  colour = vec4(v_colour.rgb * a, a);
 }`;
 
 const ATTRIBUTES = ['a_from', 'a_to', 'a_look', 'a_more', 'a_time'];
 const STRIDE = ATTRIBUTES.length * 16; // bytes per dash
 
-// Returns a renderer for a WebGL2 context. Its shaders build in the
-// background where the browser allows it (KHR_parallel_shader_compile), so
-// the page never waits on them: `ready` turns true once they are built, and
-// `failed` if they won't build, in which case the caller draws in 2D instead.
+// Returns a renderer for a WebGL2 context, or null when running only in software.
+// Its shaders build in the background where the browser allows it
+// (KHR_parallel_shader_compile), so the page never waits on them: `ready` turns
+// true once they are built, and `failed` if they won't build, in which case the
+// caller draws in 2D instead.
 export function createRenderer(gl, palette) {
+  const info = gl.getExtension('WEBGL_debug_renderer_info');
+  if (/swiftshader|llvmpipe|softpipe|software|basic render/i.test(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER))) return null;
   const parallel = gl.getExtension('KHR_parallel_shader_compile');
   const program = gl.createProgram();
   const shaders = [[gl.VERTEX_SHADER, VERTEX], [gl.FRAGMENT_SHADER, FRAGMENT]].map(([type, source]) => {

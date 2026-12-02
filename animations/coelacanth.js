@@ -35,7 +35,7 @@ const FORM = {
   tilt: 0.16, // how far it is seen from above
   rotate: 0, // turned in the picture plane, anticlockwise
   flip: false, // facing right instead of left
-  fit: 0.96,
+  fit: 0.94,
   seed: 7,
   weight: 1, // thickness of the dashes
   ink: 1, // how dark the body is in shadow, 0 to 1
@@ -56,39 +56,39 @@ const FORM = {
 // The side view: at each station, the height of the back and of the belly
 // above and below the line, and the body's half width.
 const OUTLINE = [
-  [0, 3.6, -4.6, 4.6],
-  [4, 6.2, -7.2, 5.3],
-  [8, 8.3, -8.9, 6.0],
-  [13, 9.9, -10.2, 6.6],
-  [18, 11.3, -11.2, 7.1],
-  [24, 12.4, -12.1, 7.4],
-  [30, 13.2, -12.8, 7.5],
-  [36, 13.5, -13.1, 7.3],
-  [42, 13.2, -13.0, 7.0],
-  [48, 12.6, -12.6, 6.6],
-  [54, 11.8, -11.9, 6.1],
-  [60, 10.6, -10.8, 5.4],
-  [66, 9.0, -9.2, 4.6],
-  [71, 7.6, -7.8, 3.9],
-  [76, 6.2, -6.4, 3.2],
-  [82, 4.6, -4.8, 2.4],
-  [88, 3.2, -3.3, 1.7],
-  [93, 2.1, -2.2, 1.2],
-  [97, 1.4, -1.45, 0.85],
-  [100, 0.85, -0.9, 0.5],
+  [0, 2.2, -3.1, 3.8],
+  [4, 5.2, -5.9, 4.9],
+  [8, 7.6, -7.9, 5.7],
+  [13, 9.8, -9.6, 6.4],
+  [18, 11.4, -10.9, 7.0],
+  [24, 12.7, -12.0, 7.4],
+  [30, 13.5, -12.8, 7.5],
+  [36, 13.7, -13.1, 7.3],
+  [42, 13.3, -13.0, 7.0],
+  [48, 12.6, -12.5, 6.6],
+  [54, 11.8, -11.7, 6.1],
+  [60, 10.7, -10.6, 5.5],
+  [66, 9.3, -9.3, 4.8],
+  [71, 8.2, -8.2, 4.2],
+  [76, 7.2, -7.2, 3.7],
+  [82, 6.0, -6.0, 3.0],
+  [88, 4.5, -4.5, 2.3],
+  [93, 3.1, -3.1, 1.6],
+  [97, 2.0, -2.0, 1.05],
+  [100, 1.05, -1.05, 0.55],
 ];
-const NOSE = 4.2, TIP = 1.2; // how far the snout and the tail's tip round off
+const NOSE = 3.0, TIP = 1.2; // how far the snout and the tail's tip round off
 
 // The head: the eye; the gape of the mouth; the hind edge of the gill cover,
 // behind which the scales begin; and the bony plates of the cheek, as lines of
 // stations and heights.
-const EYE = { a: 8.4, y: 2.7, r: 2.3 };
-const MOUTH = [[0.5, -2.3], [3, -3.7], [6.5, -5.0], [10.5, -6.3], [12.6, -7.0]];
-const GILL = [[18.6, 11.2], [21.2, 7.6], [23.0, 2.4], [23.4, -2.8], [22.4, -7.6], [20.2, -10.9]];
+const EYE = { a: 9.2, y: 3.7, r: 2.2 };
+const MOUTH = [[0.4, -0.9], [3.2, -2.1], [7.0, -3.8], [11.2, -5.5], [13.4, -6.4]];
+const GILL = [[19.0, 11.3], [21.8, 7.6], [23.8, 2.4], [24.0, -2.6], [22.8, -7.4], [20.4, -10.8]];
 const CHEEK = [
-  [[4.6, -0.6], [8.2, -1.6], [12.2, -0.6], [13.6, 2.4], [13.0, 6.8]], // under and behind the eye
-  [[13.6, 2.4], [17.4, 3.0], [21.6, 4.2]],
-  [[12.2, -0.6], [14.8, -4.0], [15.6, -8.6]],
+  [[5.4, 0.4], [9.2, -0.5], [13.2, 0.5], [14.5, 3.5], [13.8, 7.6]], // under and behind the eye
+  [[14.5, 3.5], [18.2, 4.0], [22.2, 5.0]],
+  [[13.2, 0.5], [15.4, -3.6], [16.2, -8.2]],
 ];
 
 // The fins. Lobed fins grow from a scaled lobe, with rays around its far half
@@ -97,21 +97,21 @@ const CHEEK = [
 // stands off the flank, `length` of the whole fin, `lobe` of the lobe and `r`
 // its radius at root and tip, `wide` how far the rays reach either side.
 const LOBED = {
-  pectoral: { at: [25.2, -4.0], angle: -0.62, out: 0.4, length: 17.5, lobe: 8.8, r: [2.3, 1.0], wide: [2.9, 3.8], rays: 34 },
-  pelvic: { at: [46.4, -10.6], angle: -0.72, out: 0.32, length: 13, lobe: 6.2, r: [1.9, 0.85], wide: [2.3, 3.1], rays: 28 },
-  dorsal: { at: [58.2, 'top'], angle: 0.7, out: 0, length: 12.5, lobe: 5.6, r: [2.1, 0.95], wide: [3.4, 3.4], rays: 30 },
-  anal: { at: [59.6, 'bottom'], angle: -0.7, out: 0, length: 12.5, lobe: 5.6, r: [2.1, 0.95], wide: [3.4, 3.4], rays: 30 },
+  pectoral: { at: [25.6, -4.6], angle: -0.58, out: 0.42, length: 19.5, lobe: 9.4, r: [2.3, 0.95], wide: [2.6, 4.1], rays: 36 },
+  pelvic: { at: [46.8, -10.5], angle: -0.68, out: 0.34, length: 14.5, lobe: 6.6, r: [1.9, 0.85], wide: [2.2, 3.4], rays: 30 },
+  dorsal: { at: [58.2, 'top'], angle: 0.62, out: 0, length: 14.2, lobe: 6.0, r: [2.0, 0.9], wide: [3.9, 2.5], rays: 30 },
+  anal: { at: [59.8, 'bottom'], angle: -0.62, out: 0, length: 14.2, lobe: 6.0, r: [2.0, 0.9], wide: [2.5, 3.9], rays: 30 },
 };
 // Fans of rays that stand in the fish's middle plane: from a run of stations
 // along its back or belly (`from`, `to`, on `edge`) out to a rim (side view).
 const FANS = {
-  // The first dorsal fin: stiff, spined rays, its membrane notched between them.
-  spines: { edge: 'top', from: 33.6, to: 39.6, rim: [[36.2, 26.6], [38.7, 26.8], [41.0, 25.3], [42.8, 22.7], [44.0, 19.6], [44.5, 16.8], [44.0, 14.6]], rays: 9, notch: 0.86, bold: true },
-  // The tail: an upper and a lower lobe, and the little lobe between them at the tip.
-  upper: { edge: 'top', from: 70.6, to: 92.4, rim: [[70.6, 'edge'], [74.6, 10.4], [79.6, 13.4], [84.4, 15.2], [87.6, 15.3], [90.0, 12.6], [91.6, 7.6], [92.4, 'edge']], rays: 28 },
-  lower: { edge: 'bottom', from: 70.6, to: 92.4, rim: [[70.6, 'edge'], [74.6, -10.7], [79.6, -13.7], [84.4, -15.5], [87.6, -15.6], [90.0, -12.9], [91.6, -7.9], [92.4, 'edge']], rays: 28 },
-  tassel: { edge: 'top', from: 92.8, to: 99.8, rim: [[92.8, 'edge'], [94.4, 3.9], [97.4, 3.8], [100.2, 2.5], [102.0, 0.1]], rays: 13 },
-  tassel2: { edge: 'bottom', from: 92.8, to: 99.8, rim: [[92.8, 'edge'], [94.4, -4.0], [97.4, -3.9], [100.2, -2.6], [102.0, -0.2]], rays: 13 },
+  // The first dorsal fin: stiff, spined rays raked back, its membrane notched between them.
+  spines: { edge: 'top', from: 32.8, to: 40.4, rim: [[39.5, 25.8], [42.6, 25.4], [45.0, 23.6], [46.6, 20.9], [47.4, 18.0], [47.4, 15.6], [46.2, 13.8]], rays: 8, notch: 0.9, bold: true },
+  // The tail: broad upper and lower lobes sweeping smoothly into the central epicaudal lobe.
+  upper: { edge: 'top', from: 69.5, to: 91.8, rim: [[69.5, 'edge'], [74.5, 11.8], [80.2, 15.2], [85.4, 16.5], [89.2, 15.2], [91.4, 11.6], [92.2, 7.0], [91.8, 'edge']], rays: 30 },
+  lower: { edge: 'bottom', from: 69.5, to: 91.8, rim: [[69.5, 'edge'], [74.5, -12.0], [80.2, -15.4], [85.4, -16.7], [89.2, -15.4], [91.4, -11.8], [92.2, -7.2], [91.8, 'edge']], rays: 30 },
+  tassel: { edge: 'top', from: 91.8, to: 100.0, rim: [[91.8, 'edge'], [94.8, 4.3], [98.6, 4.0], [102.2, 2.3], [104.6, 0.0]], rays: 15, tip: true },
+  tassel2: { edge: 'bottom', from: 91.8, to: 100.0, rim: [[91.8, 'edge'], [94.8, -4.3], [98.6, -4.0], [102.2, -2.3], [104.6, 0.0]], rays: 15, tip: true },
 };
 
 // The beat. The paired fins paddle in counterstroke, the left pectoral with
@@ -128,8 +128,9 @@ const LEVELS = 16; // steps from root to tip in which a fin's bend is worked out
 // begin to lift; how long the lifting takes to sweep from head to tail; how
 // long each grain flies, and how much longer some take; how long the fins take
 // to unfurl once the body has gathered, and the beat to reach its full swing.
-const RISE = { rest: 1.0, sweep: 1.3, flight: 0.85, spread: 0.5, fins: 1.1, wake: 1.4 };
-const SAND = 0.42; // how dark a grain of sand lying still is, against the fish's black
+const RISE = { rest: 1.0, sweep: 1.3, flight: 0.85, spread: 0.5, fins: 1.15, wake: 1.4 };
+const SAND = 0.52; // how visible a grain of sand lying still is
+const SAND_INK = [118, 109, 94]; // warm seabed stone/taupe, deepening into INK as grains lift
 
 // ---------------------------------------------------------------------------
 
@@ -204,6 +205,7 @@ export function mountCoelacanth(el, options = {}) {
       width: lay.width, height: lay.height, ratio: lay.ratio,
       proj: [lay.ox, lay.oy, lay.scale, DISTANCE], G: Float32Array.from(G),
       body: lay.body, mask: lay.mask, grains: rise,
+      sandRGB: SAND_INK.map((v) => v / 255),
       fins: fins.map((fin, i) => packFin(fin, lay.fins[i], lay.dash.width, lay.scale)),
     };
   }
@@ -211,22 +213,30 @@ export function mountCoelacanth(el, options = {}) {
   function draw() {
     if (!lay) return;
     const t = clock;
-    // While it rises, its body is grains in flight, its fins unfurl one after
-    // another and the beat swells.
+    // While it rises, its body is grains in flight, its fins unfurl as the tail
+    // gathers and the beat swells.
     const gathered = rising ? lay.rise.done : -Infinity;
     if (t > gathered + RISE.fins + RISE.wake + 1) rising = false;
     const amount = smooth(clamp((t - gathered) / RISE.wake, 0, 1));
-    const grows = fins.map((_, i) => smooth(clamp((t - gathered + 0.5 - i * 0.07) / RISE.fins, 0, 1)));
+    // Gentle neutral-buoyancy drift once swimming, in CSS pixels.
+    const shiftX = amount * 0.45 * lay.scale * Math.cos((TAU * t) / WAVE.period);
+    const shiftY = amount * -0.95 * lay.scale * Math.sin((TAU * t) / PADDLE.period - 0.8);
+    // Start unfurling fins while the rear body is still gathering so there is no finless hover.
+    const grows = fins.map((_, i) => smooth(clamp((t - gathered + 0.72 - i * 0.045) / RISE.fins, 0, 1)));
+    const maskAlpha = t < gathered ? smooth(clamp((t - (gathered - 0.85)) / 0.85, 0, 1)) : 1;
     const poses = fins.map((fin) => fin.pose(t, G, amount));
     if (surface.gpu) {
-      const frame = { back: [], front: [], rise: t < gathered ? { time: t, appear: smooth(clamp(t / lay.rise.fade, 0, 1)), width: lay.dash.width * o.weight, sand: SAND } : null };
+      const frame = {
+        back: [], front: [], shift: [shiftX, shiftY], maskAlpha,
+        rise: t < gathered ? { time: t, appear: smooth(clamp(t / lay.rise.fade, 0, 1)), width: lay.dash.width * o.weight, sand: SAND } : null,
+      };
       fins.forEach((fin, i) => {
         const pose = poses[i], grow = grows[i];
         let at;
         if (fin.kind === 'lobed') {
           const M = (posed[i] ||= new Float32Array(9 * (LEVELS + 1)));
           pose.M.forEach((m, l) => M.set(m, 9 * l));
-          at = { index: i, grow, reach: grow * LEVELS + 0.5, M, T: pose.T };
+          at = { index: i, grow, reach: grow * (LEVELS + 0.5), M, T: pose.T };
         } else at = { index: i, grow, reach: grow, sway: [...fin.wave(pose.t), pose.amount] };
         (fin.far ? frame.back : frame.front).push(at);
       });
@@ -236,23 +246,31 @@ export function mountCoelacanth(el, options = {}) {
     const { ctx, canvas, width, height, ratio } = surface.view;
     if (!ctx) return; // the GPU's context was lost and its renderer won't build again
     const kx = (ratio * width) / lay.width, ky = (ratio * height) / lay.height;
+    const dx = shiftX * kx, dy = shiftY * ky;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, canvas.width, canvas.height);
-    ctx.setTransform(kx, 0, 0, ky, 0, 0);
+    ctx.setTransform(kx, 0, 0, ky, dx, dy);
     ctx.strokeStyle = ctx.fillStyle = INK;
     ctx.lineCap = 'butt';
     ctx.lineJoin = 'round';
     // The fins on the far side, then the body over them, hiding what it covers.
     fins.forEach((fin, i) => fin.far && drawFin(ctx, lay, fin, lay.fins[i], poses[i], grows[i]));
-    if (t < gathered) drawRise(ctx, lay, t, o.weight);
-    else {
-      ctx.setTransform(1, 0, 0, 1, 0, 0);
+    if (maskAlpha > 0) {
+      ctx.setTransform(1, 0, 0, 1, dx, dy);
       ctx.globalCompositeOperation = 'destination-out';
+      ctx.globalAlpha = maskAlpha;
       ctx.drawImage(lay.mask, 0, 0, canvas.width, canvas.height);
       ctx.globalCompositeOperation = 'source-over';
+      ctx.globalAlpha = 1;
+    }
+    if (t < gathered) {
+      ctx.setTransform(kx, 0, 0, ky, dx, dy);
+      drawRise(ctx, lay, t, o.weight);
+    } else {
+      ctx.setTransform(1, 0, 0, 1, dx, dy);
       ctx.drawImage(lay.body, 0, 0, canvas.width, canvas.height);
     }
-    ctx.setTransform(kx, 0, 0, ky, 0, 0);
+    ctx.setTransform(kx, 0, 0, ky, dx, dy);
     // Then the fins in the middle plane and on the near side, each clearing
     // the body behind it.
     fins.forEach((fin, i) => !fin.far && drawFin(ctx, lay, fin, lay.fins[i], poses[i], grows[i]));
@@ -311,16 +329,17 @@ function bodyShape() {
   const yc = tab((a) => (top(a) + bottom(a)) / 2);
   const h = tab((a) => ((top(a) - bottom(a)) / 2) * round(a));
   const w = tab((a) => half(a) * round(a));
-  // Each scale's size follows the body's girth, so the scales shrink towards the tail.
+  // Each scale's size follows the body's girth, tapering gently towards the tail.
   const girth = (a) => Math.max(0.6, (h(a) + w(a)) / 2);
+  const scaleGirth = (a) => Math.max(2.1, girth(a) ** 0.82 * 1.65);
   const sig = new Float64Array(N + 1);
-  for (let i = 1; i <= N; i++) sig[i] = sig[i - 1] + 1 / RES / girth((i - 0.5) / RES);
+  for (let i = 1; i <= N; i++) sig[i] = sig[i - 1] + 1 / RES / scaleGirth((i - 0.5) / RES);
   const sigma = (a) => {
     const x = clamp(a, 0, 100) * RES, i = Math.min(N - 1, Math.floor(x));
     return sig[i] + (sig[i + 1] - sig[i]) * (x - i);
   };
   return {
-    yc, h, w, girth, sigma,
+    yc, h, w, girth, scaleGirth, sigma,
     top: (a) => yc(a) + h(a),
     bottom: (a) => yc(a) - h(a),
     // The point at station a, angle θ round from the top towards the viewer.
@@ -351,12 +370,15 @@ function drawBody(body, G, o, L, project, rand, next) {
 
   // The scales lie in a quincunx, ROWS of them round the body, staggered
   // along it; each overlaps the one behind it, so its hind edge shows.
+  // Returns [edgeStrength, centreA, centreQ] so edges fade smoothly toward the tail
+  // without a sharp cutoff, and spots can follow scale boundaries naturally.
   const ROWS = 28, D = TAU / ROWS, RS = 0.72;
-  const scaleEdge = (a, q) => {
-    const size = body.girth(a) * D;
-    if (size < L * 4.5) return false;
+  const scaleInfo = (a, q) => {
+    const size = body.scaleGirth(a) * D;
+    const vis = smooth(clamp((size / L - 2.4) / 2.8, 0, 1));
+    if (vis <= 0) return [0, a, q];
     const s = body.sigma(a) / D, t = q / D, j0 = Math.floor(t);
-    let best = Infinity, bestD = 0;
+    let best = Infinity, bestD = 0, bestI = s, bestJ = t;
     for (let j = j0 - 1; j <= j0 + 2; j++) {
       const off = (j & 1) * 0.5, i0 = Math.floor(s - off);
       for (let i = i0 - 1; i <= i0 + 2; i++) {
@@ -364,10 +386,14 @@ function drawBody(body, G, o, L, project, rand, next) {
         if (d < RS && i + off < best) {
           best = i + off;
           bestD = d;
+          bestI = i + off;
+          bestJ = j;
         }
       }
     }
-    return RS - bestD < gap / size;
+    const onEdge = RS - bestD < (gap * (0.7 + 0.3 * vis)) / size ? vis : 0;
+    const ca = a + (bestI - s) * size, cq = bestJ * D;
+    return [onEdge, ca, cq];
   };
   const gillAt = (y) => lineAt(GILL, y);
   const near = (pts, a, y, width) => distanceTo(pts, a, y) < width;
@@ -379,17 +405,27 @@ function drawBody(body, G, o, L, project, rand, next) {
     const a = u * 100, q = v * TAU, y = p[1], side = p[2] > 0;
     if (side) {
       const de = Math.hypot(a - EYE.a, y - EYE.y);
-      if (de < EYE.r * 1.16 + gap) return;
-      if (detail > 80 && near(MOUTH, a, y, gap * 1.1)) return;
+      if (de < EYE.r * 1.06 + gap * 0.55) return;
+      if (detail > 80 && near(MOUTH, a, y, gap * 1.05)) return;
       if (detail > 45 && near(GILL, a, y, gap * (1 - 0.4 * dense))) return;
-      if (detail > 140 && CHEEK.some((line) => near(line, a, y, gap * 0.8))) return;
+      if (detail > 140 && CHEEK.some((line) => near(line, a, y, gap * 0.78))) return;
     }
-    if (a > gillAt(y) + gap && scaleEdge(a, q)) return;
-    if (rand() < spotAt(spots, body, a, q, L)) return;
+    const scaledZone = a > gillAt(y) + gap;
+    const [edge, ca, cq] = scaledZone ? scaleInfo(a, q) : [0, a, q];
+    if (edge > 0 && rand() < edge) return;
+    // Softly bias spots onto scale centres so they read like clusters of pale scales.
+    const sa = scaledZone ? a + (ca - a) * 0.6 : a;
+    const sq = scaledZone ? q + wrap(cq - q) * 0.6 : q;
+    if (rand() < spotAt(spots, body, sa, sq, L) * (0.86 + 0.14 * dense)) return;
     const diffuse = Math.max(0, dot(n, LIGHT));
-    const gloss = Math.max(0, dot(n, HALF)) ** 14;
-    const sheen = smooth(clamp((gloss - 0.3) / 0.5, 0, 1));
-    const open = o.ink - o.light * diffuse ** 2 - 0.55 * sheen, closed = 1 - 0.5 * sheen;
+    const gloss = Math.max(0, dot(n, HALF)) ** 18;
+    const sheen = smooth(clamp((gloss - 0.34) / 0.5, 0, 1));
+    // Subtle contour preservation at grazing angles so the lit forehead stays crisp.
+    const rim = 0.15 * (1 - smooth(clamp(n[2] / 0.45, 0, 1)));
+    // Slight tonal compensation where scales fade out on the far tail so value stays even.
+    const tailFade = scaledZone ? 1 - smooth(clamp((body.scaleGirth(a) * D / L - 2.4) / 2.8, 0, 1)) : 0;
+    const open = clamp(o.ink - o.light * diffuse ** 2 - 0.2 * sheen + rim - 0.12 * tailFade, 0, 1);
+    const closed = 1 - 0.26 * sheen;
     const ink = open + (closed - open) * dense;
     if (rand() > ink) return;
     // On a middling fish, whose rings come close to a pixel apart, each dash
@@ -398,28 +434,28 @@ function drawBody(body, G, o, L, project, rand, next) {
     stroke(path, add(p, scaled(along, (rand() - 0.5) * ringGap * 1.2 * Math.min(1, dense * 3))), dir);
   });
 
-  // The eye: a black pupil in rings of dashes, with a glint, inside a paler iris and a rim.
+  // The eye: a deep dark pupil with a small glint, inside a finely hatched iris and tight rim.
   const { c, e1, e2, nrm } = eye;
   const on = (x, y) => add(c, add(add(scaled(e1, x), scaled(e2, y)), scaled(nrm, 0.5 * (1 - (x * x + y * y) / (EYE.r * EYE.r)))));
-  const pupil = EYE.r * 0.56, glint = [-pupil * 0.36, pupil * 0.38];
-  for (let r = B * 0.25; r < pupil; r += B * 0.3) {
-    const count = Math.max(3, Math.round((TAU * r) / (B * 0.95))), shift = rand();
+  const pupil = EYE.r * 0.62, glint = [-pupil * 0.34, pupil * 0.34];
+  for (let r = B * 0.24; r < pupil; r += B * 0.28) {
+    const count = Math.max(3, Math.round((TAU * r) / (B * 0.9))), shift = rand();
     for (let k = 0; k < count; k++) {
       const q = ((k + shift) / count) * TAU, x = r * Math.cos(q), y = r * Math.sin(q);
-      if (Math.hypot(x - glint[0], y - glint[1]) < pupil * 0.3) continue;
+      if (Math.hypot(x - glint[0], y - glint[1]) < pupil * 0.24) continue;
       stroke(path, on(x, y), unit(add(scaled(e1, -Math.sin(q)), scaled(e2, Math.cos(q)))));
     }
   }
-  for (let r = pupil + B * 0.55; detail > 100 && r < EYE.r * 0.9; r += B * 0.55) {
-    const count = Math.round((TAU * r) / (B * 0.9));
+  for (let r = pupil + B * 0.38; detail > 75 && r < EYE.r * 0.94; r += B * 0.42) {
+    const count = Math.round((TAU * r) / (B * 0.85));
     for (let k = 0; k < count; k++) {
       const q = ((k + rand()) / count) * TAU;
-      if (rand() < 0.45) continue;
-      stroke(thin, on(r * Math.cos(q), r * Math.sin(q)), unit(add(scaled(e1, Math.cos(q)), scaled(e2, Math.sin(q)))), 0.7);
+      if (rand() < 0.28) continue;
+      stroke(thin, on(r * Math.cos(q), r * Math.sin(q)), unit(add(scaled(e1, Math.cos(q)), scaled(e2, Math.sin(q)))), 0.72);
     }
   }
   {
-    const r = EYE.r, count = Math.round((TAU * r) / (B * 1.05));
+    const r = EYE.r, count = Math.round((TAU * r) / (B * 1.0));
     for (let k = 0; k < count; k++) {
       const q = (k / count) * TAU;
       stroke(path, on(r * Math.cos(q), r * Math.sin(q)), unit(add(scaled(e1, -Math.sin(q)), scaled(e2, Math.cos(q)))));
@@ -440,10 +476,9 @@ function drawBody(body, G, o, L, project, rand, next) {
   return { canvas, grains: Float32Array.from(grains) };
 }
 
-// The rise, laid out: where each grain of the body lies in the fossil, flat on
-// the seabed below the fish as it would look lying on its side; when it lifts
-// and how it flies; and the loose sand of the seabed round it, which drifts
-// away once the fish has risen.
+// The rise, laid out: where each grain of the body lies in the fossil, half-buried
+// in the seabed below the fish; when it lifts and how it sweeps up in a current;
+// and the loose sand of the seabed round it, which drifts away once the fish has risen.
 function prepareRise(grains, lay, rand, rest = RISE.rest) {
   const n = grains.length / 5;
   let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
@@ -452,38 +487,52 @@ function prepareRise(grains, lay, rand, rest = RISE.rest) {
     x0 = Math.min(x0, cx); x1 = Math.max(x1, cx);
     y0 = Math.min(y0, cy); y1 = Math.max(y1, cy);
   }
-  const flat = 0.36, mid = (y0 + y1) / 2, bed = Math.min(y1 + (lay.height - y1) * 0.55, lay.height - ((y1 - y0) * flat) / 2 - lay.dash.length * 2);
+  const flat = 0.34, mid = (y0 + y1) / 2, wSpan = x1 - x0 || 1, hSpan = y1 - y0 || 1;
+  const bed = Math.min(y1 + (lay.height - y1) * 0.56, lay.height - (hSpan * flat) / 2 - lay.dash.length * 3);
   const at = new Float32Array(n * 9); // start x, y, angle, half length; control x, y; launch, flight; thin
   let done = 0;
   for (let i = 0; i < n; i++) {
     const [ax, ay, bx, by, thin] = grains.subarray(5 * i, 5 * i + 5);
     const cx = (ax + bx) / 2, cy = (ay + by) / 2, half = Math.hypot(bx - ax, by - ay) / 2;
-    const sx = cx, sy = bed + (cy - mid) * flat;
-    const launch = rest + RISE.sweep * ((cx - x0) / (x1 - x0 || 1)) + rand() * 0.35;
+    const nx = (cx - x0) / wSpan, ny = Math.abs(cy - mid) / (hSpan * 0.5);
+    // Softly scatter resting grains near the silhouette rim so the fossil blends into sediment.
+    const rim = smooth(clamp(Math.max(ny, Math.abs(nx - 0.5) * 2) * 1.1 - 0.38, 0, 1));
+    const spread = (0.012 + rim * 0.06) * hSpan;
+    const sx = cx + (rand() - 0.5) * spread * 1.6;
+    const sy = bed + (cy - mid) * flat + (rand() - 0.5) * spread * 0.75;
+    const launch = rest + RISE.sweep * nx + (rand() - 0.25 * rim) * 0.36;
     const flight = RISE.flight + rand() * RISE.spread;
     done = Math.max(done, launch + flight);
-    // Each grain swings up in an arc, a little to one side or the other.
-    const kx = (sx + cx) / 2 + (rand() - 0.5) * (x1 - x0) * 0.12, ky = Math.min(sy, cy) - (0.1 + rand() * 0.25) * (bed - y0);
-    at.set([sx, sy, (rand() - 0.5) * 0.5, half, kx, ky, launch, flight, thin], 9 * i);
+    // Each grain lifts in a gentle underwater current arc, curling slightly back as it rises.
+    const current = (0.035 + 0.03 * Math.sin(nx * Math.PI * 1.6)) * wSpan;
+    const kx = (sx + cx) / 2 + current + (rand() - 0.5) * wSpan * 0.11;
+    const ky = Math.min(sy, cy) - (0.14 + rand() * 0.24) * (bed - y0);
+    at.set([sx, sy, (rand() - 0.5) * 0.45, half, kx, ky, Math.max(0, launch), flight, thin], 9 * i);
   }
-  // Loose sand: a band along the seabed, thinning towards its ends.
-  const m = Math.round(n * 0.35), sand = new Float32Array(m * 5); // x, y, angle, half length, when it drifts off
-  const spanX = (x1 - x0) * 1.1, band = (y1 - y0) * 0.12;
+  // Loose sand: a wider, rippled seabed band thinning smoothly beyond the fossil.
+  const m = Math.round(n * 0.42), sand = new Float32Array(m * 5); // x, y, angle, half length, when it drifts off
+  const spanX = wSpan * 1.24, band = hSpan * 0.22;
   for (let j = 0; j < m; j++) {
     const u = (rand() + rand() + rand()) / 3;
-    const x = x0 - (x1 - x0) * 0.05 + spanX * u;
-    const y = bed + (rand() + rand() + rand() - 1.5) * band * 0.9;
-    const half = lay.dash.length * 0.45 * (0.85 + 0.3 * rand());
-    sand.set([x, y, (rand() - 0.5) * 0.4, half, rest + RISE.sweep * clamp((x - x0) / (x1 - x0 || 1), 0, 1) + 0.4 + rand() * 1.2], 5 * j);
+    const x = x0 - wSpan * 0.12 + spanX * u;
+    const ripple = Math.sin(u * Math.PI * 5) * band * 0.08;
+    const y = bed + ripple + (rand() + rand() + rand() - 1.5) * band;
+    const half = lay.dash.length * 0.42 * (0.75 + 0.45 * rand());
+    sand.set([x, y, (rand() - 0.5) * 0.35, half, rest + RISE.sweep * clamp((x - x0) / wSpan, 0, 1) + 0.3 + rand() * 1.3], 5 * j);
   }
   // the fossil fades in over its rest, quickly if it has next to none
   return { at, grains, sand, done, n, m, fade: Math.min(0.6, 0.15 + rest * 0.45) };
 }
 
-// Strokes the rise at time t: grains lying in the fossil, in flight, or home.
+const INK_RGB = [1, 3, 5].map((i) => parseInt(INK.slice(i, i + 2), 16));
+
+// Strokes the rise at time t: grains lying in warm seabed sand, sweeping up, or home.
 function drawRise(ctx, lay, t, weight) {
   const { at, grains, sand, n, m } = lay.rise;
-  const STEPS = 6, paths = Array.from({ length: STEPS + 1 }, () => new Path2D());
+  const STEPS = 10;
+  const thick = Array.from({ length: STEPS + 1 }, () => new Path2D());
+  const fine = Array.from({ length: STEPS + 1 }, () => new Path2D());
+  const sandPaths = Array.from({ length: STEPS + 1 }, () => new Path2D());
   const appear = smooth(clamp(t / lay.rise.fade, 0, 1));
   const put = (path, x, y, angle, half) => {
     const c = Math.cos(angle) * half, s = Math.sin(angle) * half;
@@ -500,20 +549,41 @@ function drawRise(ctx, lay, t, weight) {
     const end = Math.atan2(by - ay, bx - ax), start = at[k + 2];
     const angle = start + (end - start - TAU * Math.round((end - start) / TAU)) * e;
     const half = at[k + 3];
-    const tone = u > 0 ? SAND + (1 - SAND) * e : SAND * appear;
-    put(paths[Math.round(tone * STEPS)], x, y, angle, half);
+    if (u <= 0) {
+      const b = Math.round(SAND * appear * STEPS);
+      if (b > 0) put(sandPaths[b], x, y, angle, half);
+    } else {
+      const b = Math.max(1, Math.round(e * STEPS));
+      put((at[k + 8] ? fine : thick)[b], x, y, angle, half);
+    }
   }
   for (let j = 0; j < m; j++) {
-    const k = 5 * j, gone = smooth(clamp((t - sand[k + 4]) / 1.2, 0, 1));
+    const k = 5 * j, gone = smooth(clamp((t - sand[k + 4]) / 1.35, 0, 1));
     if (gone >= 1) continue;
-    const tone = SAND * appear * (1 - gone);
-    put(paths[Math.round(tone * STEPS)], sand[k] + gone * sand[k + 3] * 3, sand[k + 1] + gone * sand[k + 3] * 2, sand[k + 2], sand[k + 3]);
+    const b = Math.round(SAND * appear * (1 - gone) * STEPS);
+    if (b <= 0) continue;
+    const h = sand[k + 3];
+    put(sandPaths[b], sand[k] + gone * h * 24, sand[k + 1] + gone * h * 2.5 - Math.sin(gone * Math.PI) * h * 4, sand[k + 2], h);
   }
   ctx.lineWidth = lay.dash.width * weight;
+  ctx.strokeStyle = `rgb(${SAND_INK[0]},${SAND_INK[1]},${SAND_INK[2]})`;
   for (let s = 1; s <= STEPS; s++) {
     ctx.globalAlpha = s / STEPS;
-    ctx.stroke(paths[s]);
+    ctx.stroke(sandPaths[s]);
   }
+  for (let s = 1; s <= STEPS; s++) {
+    const e = s / STEPS;
+    const r = Math.round(SAND_INK[0] + (INK_RGB[0] - SAND_INK[0]) * e);
+    const g = Math.round(SAND_INK[1] + (INK_RGB[1] - SAND_INK[1]) * e);
+    const b = Math.round(SAND_INK[2] + (INK_RGB[2] - SAND_INK[2]) * e);
+    ctx.strokeStyle = `rgb(${r},${g},${b})`;
+    ctx.globalAlpha = SAND + (1 - SAND) * e;
+    ctx.lineWidth = lay.dash.width * weight;
+    ctx.stroke(thick[s]);
+    ctx.lineWidth = lay.dash.width * weight * 0.7;
+    ctx.stroke(fine[s]);
+  }
+  ctx.strokeStyle = INK;
   ctx.globalAlpha = 1;
 }
 
@@ -681,7 +751,7 @@ function lobedFin(body, spec, far, phase, beat) {
   }
   const outline = [];
   // What it clears of the body behind it: all but the lobe's root, which grows from the body.
-  const clearFrom = r0 * 0.7;
+  const clearFrom = r0 * 1.1;
   for (let s = clearFrom; s < first; s += 0.5) outline.push([s, -radius(s)]);
   outline.push(...rim);
   for (let s = first; s > clearFrom; s -= 0.5) outline.push([s, radius(s)]);
@@ -749,7 +819,8 @@ function lobedFin(body, spec, far, phase, beat) {
         dashAlong(membrane, mix(a0, a1), mix(b0, b1), L * 1.25, 0.8, 0.15);
       }
     }
-    // The lobe: rings of dashes round it, thinned where the light falls.
+    // The lobe: rings of dashes round it, thinned where the light falls, with faint scale breaks.
+    const lobeScale = smooth(clamp((detail - 130) / 80, 0, 1));
     hatch(
       (u, v) => {
         const s = -0.3 + u * (Ls + 0.3), r = radius(s), q = v * TAU;
@@ -759,10 +830,15 @@ function lobedFin(body, spec, far, phase, beat) {
       L * 0.55 + (B * 0.22 - L * 0.55) * dense,
       L * 1.1 + (B - L * 1.1) * dense,
       rand,
-      (p, dir, nrm) => {
+      (p, dir, nrm, u, v) => {
+        if (lobeScale > 0) {
+          const sx = p[0] / 1.35, sy = v * 10, j0 = Math.round(sy), off = (j0 & 1) * 0.5, i0 = Math.round(sx - off);
+          const d = Math.hypot(sx - i0 - off, sy - j0);
+          if (Math.abs(d - 0.62) < 0.08 && rand() < 0.75 * lobeScale) return;
+        }
         const n = apply(G, apply(R0, nrm));
-        const diffuse = Math.max(0, dot(n, LIGHT)), sheen = smooth(clamp((Math.max(0, dot(n, HALF)) ** 14 - 0.3) / 0.5, 0, 1));
-        const open = 1 - 0.45 * diffuse ** 2, closed = 1 - 0.5 * sheen;
+        const diffuse = Math.max(0, dot(n, LIGHT)), sheen = smooth(clamp((Math.max(0, dot(n, HALF)) ** 14 - 0.34) / 0.5, 0, 1));
+        const open = 1 - 0.42 * diffuse ** 2 - 0.25 * sheen, closed = 1 - 0.35 * sheen;
         if (rand() > open + (closed - open) * dense) return;
         const h = B * 0.45 * (0.85 + 0.3 * rand());
         const a = sub(p, scaled(dir, h)), b = add(p, scaled(dir, h));
@@ -780,7 +856,7 @@ function lobedFin(body, spec, far, phase, beat) {
     };
   };
 
-  return { kind: 'lobed', far, pose, reach, sample, clear: !far };
+  return { kind: 'lobed', far, pose, reach, sample, clear: !far && side };
 }
 
 // A fan of rays in the fish's middle plane, waving from side to side.
@@ -799,7 +875,7 @@ function fanFin(body, spec, phase) {
   };
   const rays = [];
   for (let k = 0; k < spec.rays; k++) {
-    const f = spec.rim[0][1] === 'edge' ? (k + 1) / (spec.rays + 1) : k / (spec.rays - 1);
+    const f = spec.tip ? (k + 1) / spec.rays : spec.rim[0][1] === 'edge' ? (k + 1) / (spec.rays + 1) : k / (spec.rays - 1);
     const a = spec.from + (spec.to - spec.from) * f;
     rays.push([[a - 50, edgeY(a)], rimAt(f * total)]);
   }
@@ -938,81 +1014,118 @@ function drawFin(ctx, lay, fin, dashes, pose, grow = 1) {
   if (fin.kind === 'fan') {
     const { t, amount } = pose;
     const G = lay.G;
-    const strokeAll = (arr, w) => {
+    const strokeBand = (arr, w, lo, hi, alpha) => {
+      ctx.globalAlpha = alpha;
       ctx.lineWidth = width * w;
       ctx.beginPath();
       for (let i = 0; i < arr.length; i += 6) {
-        if (arr[i + 2] > grow) continue;
-        toScreen(apply(G, [arr[i], arr[i + 1], amount * dashes.sway(arr[i], arr[i + 2], t)]), A);
+        const f = arr[i + 2];
+        if (f <= lo || f > hi) continue;
+        toScreen(apply(G, [arr[i], arr[i + 1], amount * dashes.sway(arr[i], f, t)]), A);
         toScreen(apply(G, [arr[i + 3], arr[i + 4], amount * dashes.sway(arr[i + 3], arr[i + 5], t)]), B);
         ctx.moveTo(A[0], A[1]);
         ctx.lineTo(B[0], B[1]);
       }
       ctx.stroke();
     };
+    const strokeAll = (arr, w) => {
+      if (grow >= 1) {
+        strokeBand(arr, w, -1, 2, 1);
+      } else {
+        strokeBand(arr, w, -1, grow - 0.14, 1);
+        strokeBand(arr, w, grow - 0.14, grow, 0.45);
+      }
+    };
     strokeAll(dashes.lines, dashes.unbroken ? (fin.bold ? 1 : 0.75) : 1.1);
     strokeAll(dashes.membrane, 0.75);
+    ctx.globalAlpha = 1;
     return;
   }
   const { M, T } = pose;
+  const reach = grow * (LEVELS + 0.5);
+  const fade = smooth(clamp(grow / 0.22, 0, 1));
+  const gc = 0.45 + 0.55 * grow;
   const place = (s, c, n, l, out) => {
     const m = M[l];
     return toScreen([T[0] + m[0] * s + m[1] * c + m[2] * n, T[1] + m[3] * s + m[4] * c + m[5] * n, T[2] + m[6] * s + m[7] * c + m[8] * n], out);
   };
+  const placeClear = (s, c, l, out) => {
+    const ss = s * grow, cc = c * gc, m = M[Math.round(l * grow)];
+    return toScreen([T[0] + m[0] * ss + m[1] * cc, T[1] + m[3] * ss + m[4] * cc, T[2] + m[6] * ss + m[7] * cc], out);
+  };
   if (fin.clear) {
-    // Clears the body behind the fin, with a hair of margin, so it reads in front.
+    // Clears the body behind the grown portion of the fin, with a hair of margin.
     const outline = new Path2D();
     dashes.outline.forEach(([s, c, l], i) => {
-      place(s, c, 0, l, A);
+      placeClear(s, c, l, A);
       if (i) outline.lineTo(A[0], A[1]);
       else outline.moveTo(A[0], A[1]);
     });
     outline.closePath();
     const [p, q] = dashes.axis;
-    place(p[0], 0, 0, p[2], A);
-    place(q[0], 0, 0, q[2], B);
+    placeClear(p[0], 0, p[2], A);
+    placeClear(q[0], 0, q[2], B);
     ctx.globalCompositeOperation = 'destination-out';
-    ctx.globalAlpha = grow;
+    ctx.globalAlpha = fade;
     ctx.fill(outline);
     ctx.lineWidth = width * 2.2;
     ctx.stroke(outline);
-    ctx.lineWidth = dashes.lobeWidth * scale + width * 2;
+    ctx.lineWidth = dashes.lobeWidth * gc * scale + width * 2;
     ctx.beginPath();
     ctx.moveTo(A[0], A[1]);
     ctx.lineTo(B[0], B[1]);
     ctx.stroke();
     ctx.globalCompositeOperation = 'source-over';
-    ctx.globalAlpha = 1;
   }
-  const reach = grow * LEVELS + 0.5;
-  const strokeAll = (arr, w) => {
+  const strokeBand = (arr, w, lo, hi, alpha) => {
+    ctx.globalAlpha = alpha;
     ctx.lineWidth = width * w;
     ctx.beginPath();
     for (let i = 0; i < arr.length; i += 6) {
-      if (arr[i + 2] > reach) continue;
-      place(arr[i], arr[i + 1], 0, arr[i + 2], A);
+      const l = arr[i + 2];
+      if (l <= lo || l > hi) continue;
+      place(arr[i], arr[i + 1], 0, l, A);
       place(arr[i + 3], arr[i + 4], 0, arr[i + 5], B);
       ctx.moveTo(A[0], A[1]);
       ctx.lineTo(B[0], B[1]);
     }
     ctx.stroke();
   };
+  const strokeAll = (arr, w) => {
+    if (grow >= 1) {
+      strokeBand(arr, w, -1, LEVELS + 1, 1);
+    } else {
+      strokeBand(arr, w, -1, reach - 2.2, fade);
+      strokeBand(arr, w, reach - 2.2, reach, fade * 0.45);
+    }
+  };
   strokeAll(dashes.lines, dashes.unbroken ? 0.75 : 1.1);
   strokeAll(dashes.membrane, 0.75);
   // The lobe, leaving out its far side.
   const arr = dashes.lobe;
-  ctx.lineWidth = width;
-  ctx.beginPath();
-  for (let i = 0; i < arr.length; i += 10) {
-    if (arr[i + 9] > reach) continue;
-    const m = M[arr[i + 9]];
-    if (m[6] * arr[i + 6] + m[7] * arr[i + 7] + m[8] * arr[i + 8] < 0.02) continue;
-    place(arr[i], arr[i + 1], arr[i + 2], arr[i + 9], A);
-    place(arr[i + 3], arr[i + 4], arr[i + 5], arr[i + 9], B);
-    ctx.moveTo(A[0], A[1]);
-    ctx.lineTo(B[0], B[1]);
+  const strokeLobe = (lo, hi, alpha) => {
+    ctx.globalAlpha = alpha;
+    ctx.lineWidth = width;
+    ctx.beginPath();
+    for (let i = 0; i < arr.length; i += 10) {
+      const l = arr[i + 9];
+      if (l <= lo || l > hi) continue;
+      const m = M[l];
+      if (m[6] * arr[i + 6] + m[7] * arr[i + 7] + m[8] * arr[i + 8] < 0.02) continue;
+      place(arr[i], arr[i + 1], arr[i + 2], l, A);
+      place(arr[i + 3], arr[i + 4], arr[i + 5], l, B);
+      ctx.moveTo(A[0], A[1]);
+      ctx.lineTo(B[0], B[1]);
+    }
+    ctx.stroke();
+  };
+  if (grow >= 1) {
+    strokeLobe(-1, LEVELS + 1, 1);
+  } else {
+    strokeLobe(-1, reach - 2.2, fade);
+    strokeLobe(reach - 2.2, reach, fade * 0.45);
   }
-  ctx.stroke();
+  ctx.globalAlpha = 1;
 }
 
 // ---------------------------------------------------------------------------

@@ -223,13 +223,24 @@ function inside(poly, x, y) {
 
 // The head in profile, facing left, that the last three stages share.
 const HEAD = [
-  [104, 18], [82, 23], [66, 36], [58, 54], [57, 70], [52, 83], [42, 99], [50, 106], [54, 110], [50, 118],
-  [55, 124], [50, 130], [56, 140], [54, 150], [66, 160], [88, 162], [94, 186], [142, 186], [138, 160],
-  [148, 138], [160, 110], [162, 80], [152, 48], [132, 26],
+  [104, 19], [82, 24], [67, 36], [59, 53], [58, 69], [54, 82], [44, 98], [52, 105], [56, 111], [52, 118],
+  [56, 123], [53, 129], [56, 138], [55, 148], [67, 157], [88, 159], [95, 174], [96, 186], [142, 186],
+  [139, 160], [149, 136], [160, 108], [161, 78], [151, 47], [131, 26],
 ];
 const headPath = () => {
-  const p = new Path2D();
-  HEAD.forEach(([x, y], i) => (i ? p.lineTo(x, y) : p.moveTo(x, y)));
+  // Smooth closed Catmull-Rom contour through the profile landmarks (keeping crisp nose/lips).
+  const p = new Path2D(), n = HEAD.length;
+  for (let i = 0; i < n; i++) {
+    const p0 = HEAD[(i - 1 + n) % n], p1 = HEAD[i], p2 = HEAD[(i + 1) % n], p3 = HEAD[(i + 2) % n];
+    if (!i) p.moveTo(p1[0], p1[1]);
+    // Slightly tighter tension around facial features (indices 5..15) so nose/lips stay crisp.
+    const t = i >= 5 && i <= 15 ? 0.12 : 0.18;
+    p.bezierCurveTo(
+      p1[0] + (p2[0] - p0[0]) * t, p1[1] + (p2[1] - p0[1]) * t,
+      p2[0] - (p3[0] - p1[0]) * t, p2[1] - (p3[1] - p1[1]) * t,
+      p2[0], p2[1],
+    );
+  }
   p.closePath();
   return p;
 };
@@ -243,29 +254,30 @@ function head(g, skin = 0.13) {
   faint(g, 0.7, () => trace(g, 'M 120 86 C 130 82, 134 96, 128 106 C 124 112, 118 108, 120 102', 1.3));
 }
 
-// The brain, frontal lobe to the left, sitting in that head's skull.
-const CEREBRUM = 'M 28 104 C 22 62, 60 30, 104 30 C 150 30, 178 58, 174 98 C 172 120, 156 130, 136 128 C 120 140, 96 142, 78 132 C 58 136, 32 128, 28 104 Z';
+// The brain, frontal lobe to the left, sitting cleanly in that head's skull.
+const CEREBRUM = 'M 36 104 C 24 88, 34 52, 66 36 C 96 24, 138 26, 162 48 C 178 64, 180 90, 172 108 C 164 124, 148 130, 132 126 C 118 138, 96 140, 78 130 C 60 132, 42 120, 36 104 Z';
 function brain(g) {
   g.save();
-  g.translate(109, 78);
-  g.scale(0.56, 0.56);
-  g.translate(-100, -88);
-  tube(g, [[122, 132], [120, 156], [118, 190]], taper(9, 7));
-  oval(g, 142, 138, 25, 15, -0.12);
+  g.translate(107, 76);
+  g.scale(0.55, 0.55);
+  g.translate(-100, -86);
+  // Brainstem curving gently down toward the neck base.
+  tube(g, [[116, 126], [119, 152], [123, 182], [125, 208]], taper(9, 6.5));
+  oval(g, 142, 136, 24, 14, -0.14);
   cut(g, () => {
-    for (let j = 0; j < 3; j++) trace(g, `M ${124 + j * 2} ${132 + j * 6} Q 142 ${128 + j * 7} ${164 - j * 2} ${132 + j * 6}`, 2.2);
-    fill(g, 'M 26 104 C 20 60, 60 28, 104 28 C 152 28, 180 58, 176 98 C 174 122, 158 132, 136 130 C 120 142, 96 144, 78 134 C 58 138, 30 130, 26 104 Z');
+    for (let j = 0; j < 3; j++) trace(g, `M ${124 + j * 2} ${130 + j * 5.5} Q 142 ${126 + j * 6.5} ${164 - j * 2} ${130 + j * 5.5}`, 2.2);
+    fill(g, 'M 34 104 C 22 88, 32 50, 66 34 C 96 22, 140 24, 164 46 C 180 62, 182 90, 174 110 C 166 126, 148 132, 132 128 C 118 140, 96 142, 78 132 C 58 134, 40 122, 34 104 Z');
   });
   fill(g, CEREBRUM);
   cut(g, () => {
-    trace(g, 'M 56 118 C 80 104, 108 100, 140 98', 4);
-    trace(g, 'M 116 32 C 106 56, 116 72, 102 98', 3.6);
+    trace(g, 'M 58 116 C 80 102, 108 98, 140 96', 4);
+    trace(g, 'M 116 30 C 106 54, 116 70, 102 96', 3.6);
     [
-      'M 40 84 C 50 76, 56 90, 66 80 S 80 62, 88 70', 'M 52 56 C 62 62, 70 48, 82 54 S 94 46, 100 40',
-      'M 74 92 C 80 84, 90 92, 96 82', 'M 128 40 C 132 52, 144 46, 148 58 S 160 66, 164 78',
-      'M 124 70 C 132 64, 140 76, 150 70 S 162 84, 170 92', 'M 118 84 C 124 92, 134 84, 140 92',
-      'M 70 124 C 80 114, 92 126, 104 116 S 120 120, 128 112', 'M 36 102 C 44 96, 50 108, 58 102',
-      'M 150 104 C 156 110, 162 104, 168 110', 'M 60 70 C 64 64, 72 70, 76 64', 'M 136 56 C 140 62, 132 66, 138 72',
+      'M 44 86 C 54 78, 60 90, 70 80 S 82 62, 90 70', 'M 54 58 C 64 62, 72 48, 84 54 S 94 46, 102 40',
+      'M 76 92 C 82 84, 92 92, 98 82', 'M 128 38 C 132 50, 144 44, 148 56 S 160 64, 164 76',
+      'M 124 68 C 132 62, 140 74, 150 68 S 162 82, 170 90', 'M 118 82 C 124 90, 134 82, 140 90',
+      'M 72 122 C 82 112, 94 124, 106 114 S 120 118, 128 110', 'M 42 102 C 50 96, 54 106, 62 100',
+      'M 150 102 C 156 108, 162 102, 168 108', 'M 62 70 C 66 64, 74 70, 78 64', 'M 136 54 C 140 60, 132 64, 138 70',
     ].forEach((d) => trace(g, d, 3));
   }, 0.85);
   g.restore();
@@ -687,29 +699,31 @@ export const STAGES = [
     // A great hunter in profile, while a falling star crosses the sky.
     paint(g) {
       faint(g, 0.7, () => {
-        tube(g, [[132, 100], [138, 124]], taper(12, 8));
-        tube(g, [[138, 124], [150, 150]], taper(6, 4));
-        tube(g, [[150, 152], [134, 160]], 3);
+        tube(g, [[118, 102], [124, 126]], taper(11.5, 7.5));
+        tube(g, [[124, 126], [136, 152]], taper(5.8, 3.8));
+        tube(g, [[136, 154], [120, 162]], 2.8);
       });
-      tube(g, [[136, 86], [158, 82], [178, 80], [198, 76]], taper(15, 0.8));
-      oval(g, 114, 92, 32, 24, 0.15);
-      tube(g, [[66, 64], [80, 74], [94, 84]], taper(12, 15));
-      fill(g, 'M 16 66 C 18 58, 28 52, 44 50 C 56 48, 66 50, 72 56 L 76 70 C 70 78, 62 82, 50 84 C 38 86, 26 82, 18 76 Z');
+      // Longer, sleekly tapered counterbalancing tail sweeping out to the right.
+      tube(g, [[120, 88], [144, 83], [168, 80], [190, 75], [202, 70]], taper(14.5, 1.0));
+      oval(g, 99, 94, 30, 22, 0.14);
+      tube(g, [[58, 66], [71, 76], [83, 86]], taper(10.5, 13.5));
+      // Sculpted theropod skull: crisper snout and defined lower jaw.
+      fill(g, 'M 14 66 C 17 57, 29 52, 44 51 C 55 50, 64 53, 68 59 L 69 72 C 63 79, 53 82, 41 82 C 30 82, 21 79, 15 74 Z');
       cut(g, () => {
-        tube(g, [[118, 112], [114, 126]], 16.5);
-        tube(g, [[114, 126], [124, 154]], taper(8.5, 6));
+        tube(g, [[104, 114], [100, 128]], 15.5);
+        tube(g, [[100, 128], [110, 156]], taper(8, 5.5));
       });
-      tube(g, [[118, 100], [114, 126]], taper(15, 9));
-      tube(g, [[114, 126], [124, 154]], taper(7, 4.5));
-      tube(g, [[124, 156], [106, 164]], taper(3.6, 2.4));
-      tube(g, [[92, 100], [88, 108], [80, 112]], taper(2.6, 1.6));
+      tube(g, [[104, 102], [100, 128]], taper(14, 8.5));
+      tube(g, [[100, 128], [110, 156]], taper(6.8, 4.3));
+      tube(g, [[110, 158], [92, 165]], taper(3.5, 2.3));
+      tube(g, [[79, 102], [75, 110], [67, 114]], taper(2.5, 1.5));
       cut(g, () => {
-        trace(g, 'M 18 72 C 32 74, 48 74, 68 69', 1.4);
-        ring(g, 54, 58, 2.6, 1.1);
-        for (let x = 22; x < 64; x += 4.5) line(g, 0.8, x, 73, x + 1, 76.5);
-        for (let i = 0; i < 6; i++) trace(g, `M ${98 + i * 7} ${76 + i * 0.5} q 3 10 0 22`, 0.8);
+        trace(g, 'M 16 71 C 30 74, 46 73, 62 68', 1.5);
+        ring(g, 50, 59, 2.5, 1.1);
+        for (let x = 20; x < 58; x += 4.5) line(g, 0.8, x, 72.5, x + 1, 76);
+        for (let i = 0; i < 6; i++) trace(g, `M ${84 + i * 7} ${78 + i * 0.5} q 3 10 0 22`, 0.8);
       }, 0.85);
-      disc(g, 54, 58, 1.4);
+      disc(g, 50, 59, 1.3);
       // the falling star
       soft(g, 170, 28, 4.5, 1);
       disc(g, 170, 28, 1.8);
@@ -719,9 +733,8 @@ export const STAGES = [
   },
   {
     name: 'Bird',
-    // The dinosaurs' heirs: a bird flying to the left, both wings raised in a V.
+    // The dinosaurs' heirs: a bird flying to the left, wings swept back in perspective.
     paint(g) {
-      // the near wing rises up and back; the far one, mirrored, up and forward behind it
       const wing = () => {
         fill(g, 'M 95 108 C 103 92, 117 72, 133 53 L 154 67 C 142 83, 130 100, 120 113 Z');
         // primaries fanning from the wrist, overlapping at the base, parted at the tips
@@ -729,17 +742,20 @@ export const STAGES = [
         // secondaries along the trailing edge
         for (let k = 0; k < 6; k++) disc(g, 121 + k * 6, 110 - k * 8.4, 4.4);
       };
-      faint(g, 0.6, () => {
+      // Far wing: slightly foreshortened and angled aft behind the body rather than mirrored forward.
+      faint(g, 0.58, () => {
         g.save();
-        g.translate(196, -4);
-        g.scale(-1, 1);
+        g.translate(94, 108);
+        g.rotate(-0.42);
+        g.scale(0.84, 0.9);
+        g.translate(-95, -108);
         wing();
         g.restore();
       });
-      fill(g, 'M 128 106 L 160 99 L 156 110 L 161 121 L 128 117 Z');
+      fill(g, 'M 128 106 L 164 98 L 159 110 L 164 122 L 128 117 Z');
       oval(g, 100, 112, 31, 11, -0.04);
-      disc(g, 68, 106, 8.2);
-      fill(g, 'M 61 103 L 47 107.5 L 61 110 Z');
+      disc(g, 68, 106, 8.0);
+      fill(g, 'M 61 102.5 L 43 106.5 L 61 110.5 Z');
       wing();
       cut(g, () => {
         for (let r = 0; r < 3; r++) for (let k = 0; k < 6; k++) {
@@ -748,7 +764,7 @@ export const STAGES = [
           g.arc(108 + r * 5 + k * 4, 102 - k * 8.6 - r * 2.5, 3.4, 0.2, Math.PI - 0.2);
           g.stroke();
         }
-        for (let x = 134; x < 158; x += 4.5) line(g, 0.7, 130, 111, x, 104 + (x - 134) * 0.2);
+        for (let x = 134; x < 160; x += 4.5) line(g, 0.7, 130, 111, x, 104 + (x - 134) * 0.2);
         ring(g, 66, 104, 2.2, 0.9);
       }, 0.6);
       disc(g, 66, 104, 1.2);
@@ -765,33 +781,35 @@ export const STAGES = [
         oval(g, paw[0], paw[1], 4.2, 2, 0);
       };
       faint(g, 0.7, () => {
-        leg([[82, 110], [86, 134], [88, 158]], 4.6, 2.8, [86, 160]);
-        leg([[146, 104], [152, 128], [148, 146], [152, 158]], 6, 2.8, [150, 160]);
+        leg([[82, 110], [86, 134], [89, 158]], 4.6, 2.8, [87, 160]);
+        leg([[144, 102], [151, 126], [147, 145], [151, 158]], 6, 2.8, [149, 160]);
       });
-      tube(g, [[146, 92], [164, 104], [176, 122], [180, 140]], (f) => 4 + Math.sin(f * Math.PI) * 4.5);
-      oval(g, 108, 98, 40, 17, 0.03);
-      oval(g, 74, 100, 16, 18, 0.2);
-      tube(g, [[72, 90], [58, 76], [48, 70]], taper(11, 9));
-      disc(g, 44, 70, 10);
-      tube(g, [[38, 73], [22, 80]], taper(5.5, 2.6));
-      fill(g, 'M 40 62 L 44 46 L 52 60 Z');
-      fill(g, 'M 48 62 L 56 48 L 58 64 Z');
+      // Livelier, gently lifted streaming brush tail.
+      tube(g, [[144, 90], [162, 92], [178, 99], [190, 108]], (f) => 3.6 + Math.sin(f * Math.PI) * 4.2);
+      // Deeper chest tapering cleanly into a tucked-up flank/loin.
+      fill(g, 'M 64 90 C 78 78, 114 80, 146 86 C 154 92, 152 108, 140 112 C 122 108, 106 112, 90 118 C 72 120, 62 106, 64 90 Z');
+      tube(g, [[70, 90], [58, 77], [48, 70]], taper(11, 8.8));
+      disc(g, 44, 70, 10.2);
+      // Sturdier, slightly blunter lupine muzzle and broader ears.
+      tube(g, [[39, 72], [24, 78]], taper(6.0, 3.4));
+      fill(g, 'M 40 62 L 45 48 L 52 61 Z');
+      fill(g, 'M 48 62 L 56 50 L 58 64 Z');
       cut(g, () => {
         tube(g, [[70, 112], [66, 136]], 7);
         tube(g, [[136, 104], [142, 128]], 9);
       });
       leg([[70, 108], [66, 134], [64, 158]], 5, 3, [62, 160]);
-      leg([[136, 100], [142, 126], [134, 144], [136, 158]], 7, 3, [134, 160]);
+      leg([[136, 100], [143, 125], [134, 144], [136, 158]], 7, 3, [134, 160]);
       cut(g, () => {
         for (let i = 0; i < 26; i++) {
           const x = 72 + (i % 13) * 6.4, y = 88 + Math.floor(i / 13) * 14;
           line(g, 0.7, x, y, x + 4, y + 5);
         }
-        line(g, 0.9, 22, 81, 34, 78);
+        line(g, 0.9, 24, 79, 36, 77);
         ring(g, 43, 67, 2, 0.9);
       }, 0.55);
       disc(g, 43, 67, 1.1);
-      disc(g, 21.5, 79, 1.4);
+      disc(g, 23, 77, 1.4);
       moon(g, 1);
     },
     bevel: 8,
@@ -844,9 +862,11 @@ export const STAGES = [
         tube(g, [[104, 104], [114, 140], [124, 172]], taper(7, 5));
         tube(g, [[122, 175], [134, 177]], 3.2);
       });
-      fill(g, 'M 86 50 C 92 45, 110 45, 114 51 L 110 104 C 104 111, 94 111, 90 104 Z');
-      tube(g, [[97, 38], [99, 50]], 5);
-      disc(g, 95, 29, 12);
+      // Natural upright torso with subtle chest curve and waist taper.
+      fill(g, 'M 86 52 C 92 45, 109 45, 114 52 C 115 68, 110 86, 111 104 C 105 111, 95 111, 90 104 C 89 88, 84 68, 86 52 Z');
+      tube(g, [[97, 38], [99, 50]], 4.8);
+      // Profiled head with subtle brow, nose and chin rather than a plain circle.
+      fill(g, 'M 95 17 C 103 17, 108 22, 107 30 C 106 36, 101 40, 95 40 C 90 40, 86 38, 85 35 L 82 31 L 84 28 C 84 22, 89 17, 95 17 Z');
       cut(g, () => {
         tube(g, [[100, 60], [108, 80], [118, 100]], 6.4);
         tube(g, [[97, 112], [84, 140], [78, 176]], taper(9, 7.4));
@@ -947,16 +967,23 @@ export const STAGES = [
         if (!inside(HEAD, cx, cy)) continue;
         for (const [a, b] of [[t[0], t[1]], [t[1], t[2]], [t[2], t[0]]]) edges.add(a < b ? `${a},${b}` : `${b},${a}`);
       }
+      const nHead = HEAD.length;
       for (const e of edges) {
         const [a, b] = e.split(',').map(Number);
-        line(g, 1.1, pts[a][0], pts[a][1], pts[b][0], pts[b][1]);
+        const rim = a < nHead && b < nHead && (b - a === 1 || b - a === nHead - 1);
+        line(g, rim ? 1.55 : 1.0, pts[a][0], pts[a][1], pts[b][0], pts[b][1]);
+      }
+      // Keep the outer head profile clear even where a concave face edge skips a Delaunay chord.
+      for (let i = 0; i < nHead; i++) {
+        const j = (i + 1) % nHead;
+        line(g, 1.55, HEAD[i][0], HEAD[i][1], HEAD[j][0], HEAD[j][1]);
       }
       // a few threads out to nodes beyond the head
-      for (const [from, x, y] of [[0, 120, 4], [22, 186, 30], [21, 194, 92], [20, 184, 150], [23, 170, 10]]) {
+      for (const [from, x, y] of [[0, 120, 4], [23, 186, 30], [22, 194, 92], [20, 184, 150], [24, 170, 10]]) {
         faint(g, 0.6, () => line(g, 0.9, HEAD[from][0], HEAD[from][1], x, y));
         disc(g, x, y, 2.2);
       }
-      pts.forEach(([x, y], i) => disc(g, x, y, i < HEAD.length ? 2.2 : 2.8));
+      pts.forEach(([x, y], i) => disc(g, x, y, i < nHead ? 2.2 : 2.8));
     },
     // the nodes catch the light like small stars; the edges lie flat
     relief(g) {
